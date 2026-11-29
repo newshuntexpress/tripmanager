@@ -1,0 +1,6 @@
+{
+  "name": "Masar Fleet Ledger",
+  "description": "Document scanner, trip payment ledger, mokhalpha violation tracker, and JPEG/PDF report exporter with cloud backup for truck drivers in Saudi Arabia.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="55%" stop-color="#064e3b" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <linearGradient id="docGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e2e8f0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed dark emerald-slate background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="rgba(52,211,153,0.3)" stroke-width="4" />
+
+  <!-- Crisp A4 Document Card -->
+  <path d="M148 92 H306 L364 150 V342 C364 358 351 370 336 370 H148 C132 370 120 358 120 342 V120 C120 104 132 92 148 92 Z" fill="url(#docGrad)" />
+  <path d="M306 92 L364 150 H322 C313 150 306 143 306 134 Z" fill="#cbd5e1" />
+
+  <!-- Ledger lines inside A4 sheet -->
+  <rect x="152" y="142" width="112" height="16" rx="8" fill="#047857" />
+  <rect x="152" y="180" width="176" height="12" rx="6" fill="#94a3b8" />
+  <rect x="152" y="208" width="144" height="12" rx="6" fill="#cbd5e1" />
+  <rect x="152" y="236" width="160" height="12" rx="6" fill="#cbd5e1" />
+
+  <!-- Freight Truck Silhouette Badge Overlapping Bottom Right -->
+  <rect x="188" y="274" width="212" height="136" rx="30" fill="#0f172a" stroke="#34d399" stroke-width="6" />
+  <!-- Flatbed & Cargo -->
+  <rect x="212" y="314" width="84" height="30" rx="5" fill="#fbbf24" />
+  <rect x="208" y="344" width="102" height="11" rx="4" fill="#e2e8f0" />
+  <!-- Cab -->
+  <path d="M312 308 H356 Q368 308 372 324 L376 355 H312 Z" fill="url(#accentGrad)" />
+  <path d="M338 316 H360 Q365 316 367 327 L368 334 H338 Z" fill="#bae6fd" />
+  <!-- Wheels -->
+  <circle cx="236" cy="364" r="16" fill="#1e293b" stroke="#e2e8f0" stroke-width="5" />
+  <circle cx="282" cy="364" r="16" fill="#1e293b" stroke="#e2e8f0" stroke-width="5" />
+  <circle cx="348" cy="364" r="16" fill="#1e293b" stroke="#e2e8f0" stroke-width="5" />
+</svg>

@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "DriverProfile": {
+      "title": "DriverProfile",
+      "description": "Private profile and vehicle details for a Saudi Arabia freight truck driver.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID matching document path userId.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Full name of the driver.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "truckPlate": {
+          "type": "string",
+          "description": "Saudi truck license plate identifier.",
+          "maxLength": 32
+        },
+        "transportCompany": {
+          "type": "string",
+          "description": "Transport department or fleet company name.",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Driver contact phone number.",
+          "maxLength": 32
+        },
+        "fleetTitle": {
+          "type": "string",
+          "description": "Customizable fleet banner title shown on the driver card.",
+          "maxLength": 80
+        },
+        "bannerImageUrl": {
+          "type": "string",
+          "description": "Compressed custom truck or fleet banner image data URL.",
+          "maxLength": 250000
+        },
+        "avatarImageUrl": {
+          "type": "string",
+          "description": "Compressed custom driver avatar image data URL.",
+          "maxLength": 150000
+        },
+        "scrollingTruckImageUrl": {
+          "type": "string",
+          "description": "Custom scrolling flatbed truck image or animated GIF data URL shown on the header road.",
+          "maxLength": 400000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "driverName", "truckPlate", "transportCompany", "phone", "createdAt", "updatedAt"]
+    },
+    "TripRecord": {
+      "title": "TripRecord",
+      "description": "Logistics trip, delivery note, payment status, and mokhalpha violation ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Trip document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Date of Loading in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "offLoadingDate": {
+          "type": "string",
+          "description": "Optional Date of Off Loading in YYYY-MM-DD format (or empty string).",
+          "maxLength": 10
+        },
+        "deliveryNo": {
+          "type": "string",
+          "description": "Delivery note or waybill number.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tripFrom": {
+          "type": "string",
+          "description": "Origin city or logistics hub in Saudi Arabia.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tripTo": {
+          "type": "string",
+          "description": "Destination city or logistics hub in Saudi Arabia.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tripAmount": {
+          "type": "number",
+          "description": "Agreed total trip amount in SAR."
+        },
+        "amountReceived": {
+          "type": "number",
+          "description": "Amount already received by the driver in SAR."
+        },
+        "remainingAmount": {
+          "type": "number",
+          "description": "Remaining balance to be collected from the transport department in SAR."
+        },
+        "mokhalphaDetails": {
+          "type": "string",
+          "description": "Details of any traffic or transport violation (Mokhalpha).",
+          "maxLength": 500
+        },
+        "mokhalphaAmount": {
+          "type": "number",
+          "description": "Mokhalpha violation fine amount in SAR."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Settlement status of the trip.",
+          "enum": ["paid", "unpaid"]
+        },
+        "deliveryNoteHandedOver": {
+          "type": "boolean",
+          "description": "Whether the physical delivery note has been handed over to the transport department for payment receiving."
+        },
+        "handoverDate": {
+          "type": "string",
+          "description": "Optional date when the delivery note was handed over to the transport department (YYYY-MM-DD or empty string).",
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional dispatch or settlement notes.",
+          "maxLength": 500
+        },
+        "hasScan": {
+          "type": "boolean",
+          "description": "Whether a scanned document image is attached in tripScans."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "deliveryNo",
+        "tripFrom",
+        "tripTo",
+        "tripAmount",
+        "amountReceived",
+        "remainingAmount",
+        "mokhalphaDetails",
+        "mokhalphaAmount",
+        "paymentStatus",
+        "notes",
+        "hasScan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TripScan": {
+      "title": "TripScan",
+      "description": "Compressed scanned delivery note or mokhalpha document image/PDF linked to a TripRecord.",
+      "type": "object",
+      "properties": {
+        "tripId": {
+          "type": "string",
+          "description": "Parent TripRecord document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "description": "Compressed base64 data URL of the scanned image or PDF document.",
+          "minLength": 20,
+          "maxLength": 750000
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Attachment MIME type (image or PDF).",
+          "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["tripId", "ownerId", "imageDataUrl", "mimeType", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/DriverProfile" },
+      "description": "Isolated private driver profile document (profileId = 'info')."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TripRecord" },
+      "description": "Driver-owned transport trip records and payment/mokhalpha ledger."
+    },
+    "/users/{userId}/tripScans/{tripId}": {
+      "schema": { "$ref": "#/entities/TripScan" },
+      "description": "Scanned delivery document images linked 1-to-1 with TripRecord."
+    }
+  }
+}

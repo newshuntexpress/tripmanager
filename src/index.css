@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Arabic", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-sans: "Public Sans", "Noto Sans Arabic", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f8fafc;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes flatbed-drive {
+  0% {
+    left: -185px;
+  }
+  100% {
+    left: calc(100% + 20px);
+  }
+}
+
+@keyframes truck-bounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.2px);
+  }
+}
+
+@keyframes wheel-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-flatbed-drive {
+  animation: flatbed-drive 11s linear infinite;
+}
+
+.animate-truck-bounce {
+  animation: truck-bounce 0.45s ease-in-out infinite;
+}
+
+.animate-wheel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wheel-spin 0.48s linear infinite;
+}
+
+.animate-road-dashes {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(251, 191, 36, 0.85) 0px,
+    rgba(251, 191, 36, 0.85) 20px,
+    transparent 20px,
+    transparent 44px
+  );
+  background-size: 44px 2px;
+  background-repeat: repeat-x;
+}
+

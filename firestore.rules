@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerRead(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidDriverProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'driverName', 'truckPlate', 'transportCompany', 'phone', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'driverName', 'truckPlate', 'transportCompany', 'phone',
+          'fleetTitle', 'bannerImageUrl', 'avatarImageUrl', 'scrollingTruckImageUrl',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 100
+        && data.truckPlate is string && data.truckPlate.size() <= 32
+        && data.transportCompany is string && data.transportCompany.size() <= 120
+        && data.phone is string && data.phone.size() <= 32
+        && (!('fleetTitle' in data) || (data.fleetTitle is string && data.fleetTitle.size() <= 80))
+        && (!('bannerImageUrl' in data) || (data.bannerImageUrl is string && data.bannerImageUrl.size() <= 250000))
+        && (!('avatarImageUrl' in data) || (data.avatarImageUrl is string && data.avatarImageUrl.size() <= 150000))
+        && (!('scrollingTruckImageUrl' in data) || (data.scrollingTruckImageUrl is string && data.scrollingTruckImageUrl.size() <= 400000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTripRecord(data, userId, tripId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'date', 'deliveryNo', 'tripFrom', 'tripTo',
+          'tripAmount', 'amountReceived', 'remainingAmount',
+          'mokhalphaDetails', 'mokhalphaAmount', 'paymentStatus',
+          'notes', 'hasScan', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo',
+          'tripAmount', 'amountReceived', 'remainingAmount',
+          'mokhalphaDetails', 'mokhalphaAmount', 'paymentStatus',
+          'deliveryNoteHandedOver', 'handoverDate',
+          'notes', 'hasScan', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == tripId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('offLoadingDate' in data) || (data.offLoadingDate is string && (data.offLoadingDate.size() == 0 || (data.offLoadingDate.size() == 10 && data.offLoadingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))))
+        && data.deliveryNo is string && data.deliveryNo.size() >= 1 && data.deliveryNo.size() <= 64
+        && data.tripFrom is string && data.tripFrom.size() >= 1 && data.tripFrom.size() <= 100
+        && data.tripTo is string && data.tripTo.size() >= 1 && data.tripTo.size() <= 100
+        && (data.tripAmount is int || data.tripAmount is float) && data.tripAmount >= 0 && data.tripAmount <= 10000000
+        && (data.amountReceived is int || data.amountReceived is float) && data.amountReceived >= 0 && data.amountReceived <= 10000000
+        && (data.remainingAmount is int || data.remainingAmount is float) && data.remainingAmount >= 0 && data.remainingAmount <= 10000000
+        && data.mokhalphaDetails is string && data.mokhalphaDetails.size() <= 500
+        && (data.mokhalphaAmount is int || data.mokhalphaAmount is float) && data.mokhalphaAmount >= 0 && data.mokhalphaAmount <= 10000000
+        && data.paymentStatus in ['paid', 'unpaid']
+        && (!('deliveryNoteHandedOver' in data) || data.deliveryNoteHandedOver is bool)
+        && (!('handoverDate' in data) || (data.handoverDate is string && (data.handoverDate.size() == 0 || (data.handoverDate.size() == 10 && data.handoverDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))))
+        && data.notes is string && data.notes.size() <= 500
+        && data.hasScan is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTripScan(data, userId, tripId) {
+      return data.keys().hasAll([
+          'tripId', 'ownerId', 'imageDataUrl', 'mimeType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tripId', 'ownerId', 'imageDataUrl', 'mimeType', 'createdAt', 'updatedAt'
+        ])
+        && data.tripId is string && data.tripId == tripId && isValidId(data.tripId)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 20 && data.imageDataUrl.size() <= 750000
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Isolated private driver profile
+    match /users/{userId}/profile/{profileId} {
+      allow get: if isValidId(userId) && profileId == 'info' && isOwnerRead(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && profileId == 'info'
+        && isVerifiedOwner(userId)
+        && isValidDriverProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && profileId == 'info'
+        && isVerifiedOwner(userId)
+        && isValidDriverProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'driverName', 'truckPlate', 'transportCompany', 'phone',
+          'fleetTitle', 'bannerImageUrl', 'avatarImageUrl', 'scrollingTruckImageUrl', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Driver-owned trip and payment ledger
+    match /users/{userId}/trips/{tripId} {
+      allow get: if isValidId(userId) && isValidId(tripId) && isOwnerRead(userId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId;
+      allow create: if isValidId(userId)
+        && isValidId(tripId)
+        && isVerifiedOwner(userId)
+        && isValidTripRecord(incoming(), userId, tripId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(tripId)
+        && isVerifiedOwner(userId)
+        && isValidTripRecord(incoming(), userId, tripId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record payment / settle trip
+          (
+            existing().paymentStatus == 'unpaid'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountReceived', 'remainingAmount', 'paymentStatus', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Edit trip details & mokhalpha while unpaid
+          (
+            existing().paymentStatus == 'unpaid'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo', 'tripAmount',
+              'amountReceived', 'remainingAmount', 'mokhalphaDetails',
+              'mokhalphaAmount', 'paymentStatus', 'deliveryNoteHandedOver',
+              'handoverDate', 'notes', 'hasScan', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Reopen settled trip to unpaid for adjustment or attach scan
+          (
+            existing().paymentStatus == 'paid'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'amountReceived', 'remainingAmount',
+              'deliveryNoteHandedOver', 'handoverDate', 'notes', 'hasScan', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Handover delivery note to transport dept (single or bulk, paid or unpaid)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deliveryNoteHandedOver', 'handoverDate', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isValidId(tripId) && isVerifiedOwner(userId);
+    }
+
+    // Scanned delivery note / mokhalpha image attachments (1-to-1 with TripRecord)
+    match /users/{userId}/tripScans/{tripId} {
+      allow get: if isValidId(userId) && isValidId(tripId) && isOwnerRead(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isValidId(tripId)
+        && isVerifiedOwner(userId)
+        && isValidTripScan(incoming(), userId, tripId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/users/$(userId)/trips/$(tripId))
+          || existsAfter(/databases/$(database)/documents/users/$(userId)/trips/$(tripId))
+        );
+      allow update: if isValidId(userId)
+        && isValidId(tripId)
+        && isVerifiedOwner(userId)
+        && isValidTripScan(incoming(), userId, tripId)
+        && incoming().tripId == existing().tripId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'imageDataUrl', 'mimeType', 'updatedAt'
+        ])
+        && exists(/databases/$(database)/documents/users/$(userId)/trips/$(tripId));
+      allow delete: if isValidId(userId) && isValidId(tripId) && isVerifiedOwner(userId);
+    }
+  }
+}
