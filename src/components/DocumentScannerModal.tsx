@@ -407,7 +407,7 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
       }
       if (ext.offLoadingDate && VALIDATION_BOUNDS.datePattern.test(ext.offLoadingDate)) {
         setOffLoadingDate(ext.offLoadingDate);
-        populatedFields.push('Date of Off Loading');
+        populatedFields.push('Date of Unloading');
         highlighted.add('offLoadingDate');
       }
       if (ext.deliveryNo && ext.deliveryNo.trim()) {
@@ -531,7 +531,7 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
       return;
     }
     if (offLoadingDate && !VALIDATION_BOUNDS.datePattern.test(offLoadingDate)) {
-      setFormError('Please select a valid Date of Off Loading (YYYY-MM-DD).');
+      setFormError('Please select a valid Date of Unloading (YYYY-MM-DD).');
       return;
     }
     if (handoverDate && !VALIDATION_BOUNDS.datePattern.test(handoverDate)) {

@@ -91,7 +91,7 @@ export function buildShareSummaryText(
       t.mokhalphaAmount > 0 || t.mokhalphaDetails
         ? ` | Mokhalpha: SAR ${formatSAR(t.mokhalphaAmount)}${t.mokhalphaDetails ? ` (${t.mokhalphaDetails})` : ''}`
         : '';
-    const offloadNote = t.offLoadingDate ? ` | Offload: ${t.offLoadingDate}` : '';
+    const offloadNote = t.offLoadingDate ? ` | Unload: ${t.offLoadingDate}` : '';
     const handoverNote = t.deliveryNoteHandedOver
       ? `DN: ✓ Handed Over${t.handoverDate ? ` (${t.handoverDate})` : ''}`
       : 'DN: Pending';
@@ -259,7 +259,7 @@ export async function generateReportJpegBlob(
   ctx.strokeRect(padding, tableTop, contentWidth, tableHeaderHeight);
 
   const cols = [
-    { label: 'LOAD / OFFLOAD / DEL#', x: padding + 14, w: 205, align: 'left' as const },
+    { label: 'LOAD / UNLOAD / DEL#', x: padding + 14, w: 205, align: 'left' as const },
     { label: 'ROUTE & MOKHALPHA', x: padding + 228, w: 260, align: 'left' as const },
     { label: 'TRIP AMT', x: padding + 615, w: 110, align: 'right' as const },
     { label: 'RECEIVED', x: padding + 735, w: 110, align: 'right' as const },
@@ -303,10 +303,10 @@ export async function generateReportJpegBlob(
 
       if (trip.offLoadingDate) {
         ctx.fillStyle = '#0369A1';
-        ctx.fillText(`O: ${trip.offLoadingDate}`, cols[0].x, currentY + 41);
+        ctx.fillText(`U: ${trip.offLoadingDate}`, cols[0].x, currentY + 41);
       } else {
         ctx.fillStyle = '#94A3B8';
-        ctx.fillText('O: —', cols[0].x, currentY + 41);
+        ctx.fillText('U: —', cols[0].x, currentY + 41);
       }
 
       ctx.fillStyle = '#0F172A';
@@ -553,7 +553,7 @@ export async function generateReportPdfBlob(
     doc.setFontSize(6.6);
     doc.setTextColor(51, 65, 85);
 
-    doc.text('LOAD / OFFLOAD / DEL#', colX.dateDel, startY + 5.6);
+    doc.text('LOAD / UNLOAD / DEL#', colX.dateDel, startY + 5.6);
     doc.text('ROUTE & MOKHALPHA', colX.routeMokh, startY + 5.6);
     doc.text('TRIP AMT', colX.tripAmt, startY + 5.6, { align: 'right' });
     doc.text('RECV', colX.received, startY + 5.6, { align: 'right' });
@@ -595,7 +595,7 @@ export async function generateReportPdfBlob(
       doc.text(`L:${trip.date}`, colX.dateDel, y + 3.8);
       if (trip.offLoadingDate) {
         doc.setTextColor(3, 105, 161);
-        doc.text(`O:${trip.offLoadingDate}`, colX.dateDel, y + 7.2);
+        doc.text(`U:${trip.offLoadingDate}`, colX.dateDel, y + 7.2);
       }
 
       doc.setFont('helvetica', 'bold');

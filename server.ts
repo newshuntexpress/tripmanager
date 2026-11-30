@@ -676,7 +676,7 @@ app.post('/api/scan/extract', async (req, res) => {
       '1. Categorize the document into documentCategory: "delivery_note", "mokhalpha_violation", "payment_receipt", or "other".',
       '2. Extract Trip From (origin city/facility) and Trip To (destination city/facility). Normalize Saudi cities from Arabic or English into clean English names (e.g., الرياض -> Riyadh, جدة -> Jeddah, الدمام -> Dammam, الجبيل -> Jubail, ينبع -> Yanbu, الخبر -> Khobar, مكة -> Makkah, المدينة -> Madinah).',
       '3. Extract Trip Amount (total freight charge / invoice total in SAR) into tripAmount as a number (0 if not visible). If both subtotal and VAT total are shown for a delivery note, prefer the net/total payable freight amount.',
-      '4. Extract date (Date of Loading / dispatch date in YYYY-MM-DD or ""), offLoadingDate (Date of Off Loading / delivery receipt date in YYYY-MM-DD or "" if not shown separately), deliveryNo (waybill / Bayaan / invoice number), amountReceived (advance or paid SAR), mokhalphaDetails, mokhalphaAmount, and concise cargo/dispatch notes.',
+      '4. Extract date (Date of Loading / dispatch date in YYYY-MM-DD or ""), offLoadingDate (Date of Unloading / delivery receipt date in YYYY-MM-DD or "" if not shown separately), deliveryNo (waybill / Bayaan / invoice number), amountReceived (advance or paid SAR), mokhalphaDetails, mokhalphaAmount, and concise cargo/dispatch notes.',
       'Never invent numbers, cities, dates, or delivery numbers that are not visible on the document.',
     ].join(' ');
 
@@ -705,7 +705,7 @@ app.post('/api/scan/extract', async (req, res) => {
                 'Category of scanned document: delivery_note, mokhalpha_violation, payment_receipt, or other',
             },
             date: { type: Type.STRING, description: 'Date of Loading / dispatch date in YYYY-MM-DD format or empty string' },
-            offLoadingDate: { type: Type.STRING, description: 'Date of Off Loading / delivery receipt date in YYYY-MM-DD format or empty string' },
+            offLoadingDate: { type: Type.STRING, description: 'Date of Unloading / delivery receipt date in YYYY-MM-DD format or empty string' },
             deliveryNo: { type: Type.STRING, description: 'Delivery note, Bayaan, or waybill number' },
             tripFrom: { type: Type.STRING, description: 'Origin city or facility (Trip From)' },
             tripTo: { type: Type.STRING, description: 'Destination city or facility (Trip To)' },
@@ -758,9 +758,103 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
+    if (process.env.DISABLE_HMR === undefined) {
+      process.env.DISABLE_HMR = 'true';
+    }
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
+
+    if (hmrDisabled) {
+      // Serve a WebSocket-free /@vite/client shim when HMR is disabled in AI Studio / Cloud Run,
+      // preventing Vite 8's client runtime from attempting ws://...:24678 connections that fail.
+      app.get('/@vite/client', (_req, res) => {
+        res.type('application/javascript').send(`import "/node_modules/vite/dist/client/env.mjs";
+
+const sheetsMap = new Map();
+const linkSheetsMap = new Map();
+if ("document" in globalThis) {
+  document.querySelectorAll("style[data-vite-dev-id]").forEach((el) => {
+    sheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+  document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id]').forEach((el) => {
+    linkSheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+}
+
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  if (!("document" in globalThis) || linkSheetsMap.has(id)) return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    style.textContent = content;
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => {
+        lastInsertedStyle = undefined;
+      }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement("afterend", style);
+    }
+    lastInsertedStyle = style;
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+
+export function removeStyle(id) {
+  if (!("document" in globalThis)) return;
+  if (linkSheetsMap.has(id)) {
+    document
+      .querySelectorAll('link[rel="stylesheet"][data-vite-dev-id="' + CSS.escape(id) + '"]')
+      .forEach((el) => el.remove());
+    linkSheetsMap.delete(id);
+  }
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+
+export function createHotContext() {
+  const noop = () => {};
+  return {
+    data: {},
+    accept: noop,
+    acceptExports: noop,
+    dispose: noop,
+    prune: noop,
+    decline: noop,
+    invalidate: noop,
+    on: noop,
+    off: noop,
+    send: noop,
+  };
+}
+
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== "." && url[0] !== "/") return url;
+  const pathname = url.replace(/[?#].*$/, "");
+  const { search, hash } = new URL(url, "http://vite.dev");
+  return \`\${pathname}?\${queryToInject}\${search ? \`&\${search.slice(1)}\` : ""}\${hash || ""}\`;
+}
+
+const { HTMLElement: BaseHTMLElement = class {} } = globalThis;
+export class ErrorOverlay extends BaseHTMLElement {}
+`);
+      });
+    }
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : undefined,
+        ws: hmrDisabled ? false : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

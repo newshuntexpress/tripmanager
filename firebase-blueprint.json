@@ -91,7 +91,7 @@
         },
         "offLoadingDate": {
           "type": "string",
-          "description": "Optional Date of Off Loading in YYYY-MM-DD format (or empty string).",
+          "description": "Optional Date of Unloading in YYYY-MM-DD format (or empty string).",
           "maxLength": 10
         },
         "deliveryNo": {
