@@ -39,6 +39,7 @@ import {
   Search,
   Settings,
   Share2,
+  Shield,
   Trash2,
   Truck,
   UserCog,
@@ -57,6 +58,9 @@ import {
   DieselPaymentMethod,
   DieselRecord,
   DriverProfile,
+  InfoPageKey,
+  SiteConfig,
+  SitePageContent,
   StatusFilter,
   TripFormValues,
   TripRecord,
@@ -79,6 +83,9 @@ import { ProfileModal } from './components/ProfileModal';
 import { SettingsView } from './components/SettingsView';
 import { DieselLedgerView } from './components/DieselLedgerView';
 import { DieselModal } from './components/DieselModal';
+import { InfoPagesView, type InfoPageKind } from './components/InfoPagesView';
+import { SiteFooter } from './components/SiteFooter';
+import { AdminPanelView } from './components/AdminPanelView';
 import { AttachmentPreview } from './components/AttachmentPreview';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -86,6 +93,11 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { BiometricAuthCard } from './components/BiometricAuthCard';
 import { useLanguage } from './i18n/LanguageContext';
 import { getAttachmentMimeType, isPdfDataUrl } from './utils/pdfRenderer';
+import {
+  DEFAULT_SITE_CONFIG,
+  isVerifiedBootstrappedEmail,
+  normalizeSiteConfig,
+} from './utils/siteConfig';
 import {
   authenticateBiometricPasskey,
   checkBiometricSupport,
@@ -103,6 +115,39 @@ const DEFAULT_TRUCK_IMAGE_SRC = '/assets/aistudio/Screenshot_2026-11-28_184105_2
 const HIGHWAY_BANNER_SRC = DEFAULT_TRUCK_IMAGE_SRC;
 const DEFAULT_SCROLLING_TRUCK_SRC = DEFAULT_TRUCK_IMAGE_SRC;
 const DRIVER_AVATAR_SRC = '/src/assets/images/saudi_driver_avatar_1795722554617.jpg';
+
+function getInitialPublicPageFromLocation(): InfoPageKind | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const param = new URLSearchParams(window.location.search).get('page')?.toLowerCase() ?? '';
+  const target = param || path;
+  if (target === '/about' || target === '/about-us' || target === 'about') return 'about';
+  if (target === '/contact' || target === '/contact-us' || target === 'contact') return 'contact';
+  if (target === '/privacy' || target === '/privacy-policy' || target === 'privacy') return 'privacy';
+  if (target === '/disclaimer' || target === 'disclaimer') return 'disclaimer';
+  if (target === '/terms' || target === '/terms-and-conditions' || target === 'terms') return 'terms';
+  if (target === '/sitemap' || target === 'sitemap') return 'sitemap';
+  return null;
+}
+
+function isAdminRouteRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const param = new URLSearchParams(window.location.search).get('page')?.toLowerCase() ?? '';
+  const hash = window.location.hash.toLowerCase();
+  return path === '/admin' || param === 'admin' || hash === '#admin';
+}
+
+function isInfoPageKind(view: ActiveView): view is InfoPageKind {
+  return (
+    view === 'about' ||
+    view === 'contact' ||
+    view === 'privacy' ||
+    view === 'disclaimer' ||
+    view === 'terms' ||
+    view === 'sitemap'
+  );
+}
 
 function createFreshProfile(uid = 'guest', displayName = 'New Driver'): DriverProfile {
   return {
@@ -141,7 +186,22 @@ export default function App() {
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const [scrollingTruckImgFailed, setScrollingTruckImgFailed] = useState(false);
 
-  const [activeView, setActiveView] = useState<ActiveView>('ledger');
+  const [adminRouteRequested, setAdminRouteRequested] = useState<boolean>(() =>
+    isAdminRouteRequested()
+  );
+  const [activeView, setActiveView] = useState<ActiveView>(() => {
+    if (isAdminRouteRequested()) return 'admin';
+    const initialPublic = getInitialPublicPageFromLocation();
+    return initialPublic ?? 'ledger';
+  });
+  const [publicInfoPage, setPublicInfoPage] = useState<InfoPageKind | null>(() =>
+    getInitialPublicPageFromLocation()
+  );
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [pageOverrides, setPageOverrides] = useState<Partial<Record<InfoPageKey, SitePageContent>>>({});
+  const [hasAdminDoc, setHasAdminDoc] = useState(false);
+  const [adminTargetTab, setAdminTargetTab] = useState<'overview' | 'pages'>('overview');
+  const [adminTargetCmsPage, setAdminTargetCmsPage] = useState<InfoPageKey>('about');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -215,6 +275,83 @@ export default function App() {
     };
   }, []);
 
+  const effectiveEmail =
+    user?.email || user?.providerData?.find((p) => Boolean(p?.email))?.email || '';
+  const isAdmin = Boolean(
+    user &&
+      user.emailVerified &&
+      (isVerifiedBootstrappedEmail(effectiveEmail, user.emailVerified) || hasAdminDoc)
+  );
+
+  useEffect(() => {
+    if (!user || !user.emailVerified) {
+      setHasAdminDoc(false);
+      return;
+    }
+    const adminRef = doc(db, 'admins', user.uid);
+    const unsub = onSnapshot(
+      adminRef,
+      (snap) => {
+        setHasAdminDoc(snap.exists());
+      },
+      () => {
+        setHasAdminDoc(false);
+      }
+    );
+    return () => unsub();
+  }, [user]);
+
+  useEffect(() => {
+    const configRef = doc(db, 'siteConfig', 'global');
+    const unsub = onSnapshot(
+      configRef,
+      (snap) => {
+        if (snap.exists()) {
+          setSiteConfig(normalizeSiteConfig(snap.data() as Partial<SiteConfig>));
+        } else {
+          setSiteConfig(DEFAULT_SITE_CONFIG);
+        }
+      },
+      () => {
+        // Fallback silently to default config if offline
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const pagesQuery = isAdmin
+      ? collection(db, 'sitePages')
+      : query(collection(db, 'sitePages'), where('isHidden', '==', false));
+    const unsub = onSnapshot(
+      pagesQuery,
+      (snap) => {
+        const next: Partial<Record<InfoPageKey, SitePageContent>> = {};
+        snap.forEach((d) => {
+          const data = d.data() as SitePageContent;
+          if (data?.id) {
+            next[data.id] = data;
+          }
+        });
+        setPageOverrides(next);
+      },
+      () => {
+        // Fallback cleanly to default pages
+      }
+    );
+    return () => unsub();
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin && adminRouteRequested) {
+      setActiveView('admin');
+      return;
+    }
+    if (!isAdmin && activeView === 'admin') {
+      setActiveView('ledger');
+    }
+  }, [isAdmin, activeView, adminRouteRequested]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       // Always reset cached state when switching accounts or signing out
@@ -231,7 +368,9 @@ export default function App() {
       setProfileModalOpen(false);
       setSearchQuery('');
       setStatusFilter('all');
-      setActiveView('ledger');
+      setActiveView(
+        isAdminRouteRequested() ? 'admin' : getInitialPublicPageFromLocation() ?? 'ledger'
+      );
       setSelectedTripIds(new Set());
       setSyncMessage('');
 
@@ -838,7 +977,7 @@ export default function App() {
           setScanPreviewMap((prev) => ({ ...prev, [tripId]: values.scanDataUrl! }));
         }
       } else {
-        if (existing.paymentStatus === 'paid') {
+        if (existing.paymentStatus === 'paid' && !isAdmin) {
           batch.update(tripRef, {
             paymentStatus: values.paymentStatus,
             amountReceived: values.amountReceived,
@@ -1158,7 +1297,7 @@ export default function App() {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-      } else if (existing.status === 'settled') {
+      } else if (existing.status === 'settled' && !isAdmin) {
         await updateDoc(dieselRef, {
           status: values.status,
           receivedAmount: Number(receivedAmount.toFixed(2)),
@@ -1464,20 +1603,95 @@ export default function App() {
     );
   }
 
+  if (adminRouteRequested && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4">
+        <div className="max-w-md w-full bg-slate-900 border border-amber-400/40 border-b-4 border-b-amber-500 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center mx-auto">
+            <Shield className="w-6 h-6 text-amber-300" />
+          </div>
+          <h1 className="text-lg font-extrabold tracking-tight text-white">
+            Admin Sign-In Required
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            {user
+              ? `Signed in as ${effectiveEmail || 'another account'}. Please switch to the authorized admin Google account to open the Master Admin Control Panel.`
+              : 'Sign in with your authorized admin Google account to open the Master Admin Control Panel.'}
+          </p>
+          {authError && (
+            <div className="p-2.5 text-xs text-rose-200 bg-rose-950/80 border border-rose-500/40 rounded-lg">
+              {authError}
+            </div>
+          )}
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={user ? handleSwitchAccount : handleSignInGoogle}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 border-b-2 border-amber-800 rounded-xl hover:brightness-105 disabled:opacity-60 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              {authLoading
+                ? t.connecting
+                : user
+                  ? 'Switch to Admin Google Account'
+                  : 'Sign In with Google (Admin)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAdminRouteRequested(false);
+                if (typeof window !== 'undefined') {
+                  window.history.replaceState(null, '', '/');
+                }
+                setActiveView('ledger');
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-300 bg-white/5 border border-white/15 rounded-xl hover:bg-white/10 cursor-pointer"
+            >
+              Back to App
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!user && !guestMode) {
+    const navigatePublic = (page: InfoPageKind) => {
+      setPublicInfoPage(page);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
+        {siteConfig.announcementEnabled && siteConfig.announcementText.trim() && (
+          <div
+            className={`w-full px-3 py-2 text-center text-xs font-semibold border-b ${
+              siteConfig.announcementTone === 'alert'
+                ? 'bg-red-600 text-white border-red-700'
+                : siteConfig.announcementTone === 'warning'
+                ? 'bg-amber-400 text-slate-950 border-amber-500'
+                : 'bg-sky-700 text-white border-sky-800'
+            }`}
+          >
+            {siteConfig.announcementText}
+          </div>
+        )}
         <header className="bg-white border-b border-slate-200">
           <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
-            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 font-display truncate min-w-0">
-              {t.appBrand}
-            </span>
+            <button
+              type="button"
+              onClick={() => setPublicInfoPage(null)}
+              className="text-base sm:text-lg font-bold tracking-tight text-slate-900 font-display truncate min-w-0 cursor-pointer text-start"
+            >
+              {siteConfig.appBrand || t.appBrand}
+            </button>
             <span className="text-xs text-slate-500 hidden lg:inline whitespace-nowrap">
-              {t.appSubtitle}
+              {siteConfig.appSubtitle || t.appSubtitle}
             </span>
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 max-w-[75%] sm:max-w-none">
               <LanguageSwitcher variant="header-light" />
-              <PWAInstallButton variant="header" />
+              {siteConfig.enablePwaInstall && <PWAInstallButton variant="header" />}
               <button
                 type="button"
                 disabled={authLoading}
@@ -1491,94 +1705,184 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
-          <div className="max-w-4xl w-full bg-white border border-slate-200 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
-            <div className="md:col-span-6 relative min-h-[190px] sm:min-h-[240px] bg-slate-900">
-              {!bannerImgFailed ? (
-                <img
-                  src="/src/assets/images/shacman_mercedes_parked_1795724128245.jpg"
-                  alt="Shacman and Mercedes-Benz heavy trucks parked side by side in Saudi Arabia"
-                  referrerPolicy="no-referrer"
-                  onError={() => setBannerImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-slate-900 to-emerald-950 flex items-center justify-center">
-                  <Truck className="w-12 h-12 text-emerald-400" />
+        {siteConfig.maintenanceMode ? (
+          <main className="flex-1 flex items-center justify-center p-4">
+            <div className="max-w-md w-full bg-white border border-amber-300 border-b-4 border-b-amber-500 rounded-2xl p-6 text-center space-y-3 shadow-lg">
+              <Lock className="w-10 h-10 text-amber-600 mx-auto" />
+              <h1 className="text-lg font-bold text-slate-900">Maintenance Notice</h1>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {siteConfig.maintenanceMessage}
+              </p>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={handleSignInGoogle}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-800 rounded-xl hover:bg-slate-900 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                {t.signInWithGoogle}
+              </button>
+            </div>
+          </main>
+        ) : publicInfoPage ? (
+          <main className="flex-1 w-full px-3 sm:px-6 py-6 sm:py-10">
+            <InfoPagesView
+              page={publicInfoPage}
+              isAuthenticated={false}
+              siteConfig={siteConfig}
+              pageOverrides={pageOverrides}
+              onNavigate={(view) => {
+                if (isInfoPageKind(view)) {
+                  navigatePublic(view);
+                } else {
+                  setPublicInfoPage(null);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              onBack={() => setPublicInfoPage(null)}
+            />
+          </main>
+        ) : (
+          <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
+            <div className="max-w-4xl w-full bg-white border border-slate-200 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
+              <div className="md:col-span-6 relative min-h-[190px] sm:min-h-[240px] bg-slate-900">
+                {!bannerImgFailed ? (
+                  <img
+                    src="/src/assets/images/shacman_mercedes_parked_1795724128245.jpg"
+                    alt="Shacman and Mercedes-Benz heavy trucks parked side by side in Saudi Arabia"
+                    referrerPolicy="no-referrer"
+                    onError={() => setBannerImgFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-slate-900 to-emerald-950 flex items-center justify-center">
+                    <Truck className="w-12 h-12 text-emerald-400" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
+                <div className="absolute bottom-4 start-4 end-4 sm:bottom-5 sm:start-5 sm:end-5 text-white space-y-1">
+                  <p className="text-[11px] sm:text-xs font-mono text-emerald-300">{t.ksaTransportTag}</p>
+                  <p className="text-xs sm:text-sm text-slate-200">
+                    {t.privateCloudDesc}
+                  </p>
                 </div>
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
-              <div className="absolute bottom-4 start-4 end-4 sm:bottom-5 sm:start-5 sm:end-5 text-white space-y-1">
-                <p className="text-[11px] sm:text-xs font-mono text-emerald-300">{t.ksaTransportTag}</p>
-                <p className="text-xs sm:text-sm text-slate-200">
-                  {t.privateCloudDesc}
-                </p>
+              </div>
+
+              <div className="md:col-span-6 p-4 sm:p-7 flex flex-col justify-center space-y-4">
+                <div className="space-y-1.5">
+                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+                    {t.signInHeading}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {t.signInDesc}
+                  </p>
+                </div>
+
+                {authError && (
+                  <div className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+                    {authError}
+                  </div>
+                )}
+
+                {siteConfig.enableBiometricLogin && (
+                  <>
+                    <BiometricAuthCard
+                      mode="login"
+                      support={biometricSupport}
+                      enrolledPasskeys={enrolledPasskeys}
+                      busy={biometricBusy}
+                      error={biometricError}
+                      onAuthenticate={handleBiometricAuthenticate}
+                      onSetupPasskey={handleBiometricSetupFromLogin}
+                      onRemovePasskey={handleRemoveBiometricPasskey}
+                    />
+
+                    <div className="relative flex items-center py-0.5">
+                      <div className="flex-grow border-t border-slate-200" />
+                      <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                        {t.biometricOrDivider}
+                      </span>
+                      <div className="flex-grow border-t border-slate-200" />
+                    </div>
+                  </>
+                )}
+
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={handleSignInGoogle}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    {authLoading ? t.openingGoogle : t.continueGoogle}
+                  </button>
+
+                  {siteConfig.enableGuestMode && (
+                    <button
+                      type="button"
+                      onClick={handleStartGuestSession}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+                    >
+                      {t.startGuest}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
+          </main>
+        )}
 
-            <div className="md:col-span-6 p-4 sm:p-7 flex flex-col justify-center space-y-4">
-              <div className="space-y-1.5">
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
-                  {t.signInHeading}
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {t.signInDesc}
-                </p>
-              </div>
+        <SiteFooter
+          currentPage={publicInfoPage}
+          siteConfig={siteConfig}
+          onNavigate={navigatePublic}
+          onGoHome={() => {
+            setPublicInfoPage(null);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      </div>
+    );
+  }
 
-              {authError && (
-                <div className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
-                  {authError}
-                </div>
-              )}
-
-              <BiometricAuthCard
-                mode="login"
-                support={biometricSupport}
-                enrolledPasskeys={enrolledPasskeys}
-                busy={biometricBusy}
-                error={biometricError}
-                onAuthenticate={handleBiometricAuthenticate}
-                onSetupPasskey={handleBiometricSetupFromLogin}
-                onRemovePasskey={handleRemoveBiometricPasskey}
-              />
-
-              <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  {t.biometricOrDivider}
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
-
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={handleSignInGoogle}
-                  className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                  {authLoading ? t.openingGoogle : t.continueGoogle}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleStartGuestSession}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
-                >
-                  {t.startGuest}
-                </button>
-              </div>
-            </div>
-          </div>
-        </main>
+  if (siteConfig.maintenanceMode && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-amber-300 border-b-4 border-b-amber-500 rounded-2xl p-6 text-center space-y-4 shadow-xl">
+          <Lock className="w-10 h-10 text-amber-600 mx-auto" />
+          <h1 className="text-lg font-bold text-slate-900">Maintenance in Progress</h1>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            {siteConfig.maintenanceMessage}
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 rounded-xl hover:bg-slate-200 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            {t.signOutBtn}
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-sky-50/40 to-emerald-50/40 text-slate-900 flex flex-col overflow-x-hidden">
+      {siteConfig.announcementEnabled && siteConfig.announcementText.trim() && (
+        <div
+          className={`w-full px-3 py-1.5 text-center text-xs font-semibold border-b ${
+            siteConfig.announcementTone === 'alert'
+              ? 'bg-red-600 text-white border-red-700'
+              : siteConfig.announcementTone === 'warning'
+              ? 'bg-amber-400 text-slate-950 border-amber-500'
+              : 'bg-sky-700 text-white border-sky-800'
+          }`}
+        >
+          {siteConfig.announcementText}
+        </div>
+      )}
       {/* Unified 3D Top Header Panel (Compact Fleet Banner on top + Navigation Bar below) */}
       <header className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white border-b-4 border-emerald-500/80 relative z-30 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.5)]">
         {/* Compact Fleet Truck Banner, Driver Profile & Cloud Backup */}
@@ -1991,9 +2295,9 @@ export default function App() {
 
         {/* Navigation Row Shifted Below Fleet Banner */}
         <div className="w-full px-2.5 sm:px-6 h-13 sm:h-14 flex items-center justify-between gap-2 sm:gap-6 border-t border-white/10 min-w-0">
-          {/* Left Zone: Mobile 3-Dots Pages Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-3 relative shrink-0">
-            <div className="md:hidden relative">
+          {/* Left Zone: Mobile 3-Dots Pages Menu + Direct Admin Trigger (Admin Only) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
+            <div className="md:hidden flex items-center gap-1.5 relative">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -2003,6 +2307,24 @@ export default function App() {
               >
                 <MoreVertical className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTargetTab('overview');
+                    setActiveView('admin');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-extrabold rounded-xl border-b-2 transition-all cursor-pointer shrink-0 ${
+                    activeView === 'admin'
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-amber-800 shadow-[0_4px_12px_rgba(245,158,11,0.45)]'
+                      : 'bg-amber-400/20 text-amber-200 border border-amber-400/40 hover:bg-amber-400/30 hover:text-white'
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
+                  <span>Admin</span>
+                </button>
+              )}
 
               {mobileMenuOpen && (
                 <>
@@ -2019,12 +2341,20 @@ export default function App() {
                     </div>
                     {(
                       [
-                        { id: 'ledger', label: t.navTripsLedger },
-                        { id: 'diesel', label: t.navDieselHisab },
-                        { id: 'mokhalpha', label: t.navMokhalphaLog },
-                        { id: 'reports', label: t.navReportsExport },
-                        { id: 'settings', label: t.navSettingsProfile },
-                      ] as const
+                        ...(isAdmin || siteConfig.enableTripsModule
+                          ? [{ id: 'ledger' as const, label: t.navTripsLedger }]
+                          : []),
+                        ...(isAdmin || siteConfig.enableDieselModule
+                          ? [{ id: 'diesel' as const, label: t.navDieselHisab }]
+                          : []),
+                        ...(isAdmin || siteConfig.enableMokhalphaModule
+                          ? [{ id: 'mokhalpha' as const, label: t.navMokhalphaLog }]
+                          : []),
+                        ...(isAdmin || siteConfig.enableReportsModule
+                          ? [{ id: 'reports' as const, label: t.navReportsExport }]
+                          : []),
+                        { id: 'settings' as const, label: t.navSettingsProfile },
+                      ]
                     ).map((item) => (
                       <button
                         key={item.id}
@@ -2045,6 +2375,59 @@ export default function App() {
                         )}
                       </button>
                     ))}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminTargetTab('overview');
+                          setActiveView('admin');
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full text-start px-4 py-3 text-sm font-bold flex items-center justify-between transition-colors cursor-pointer ${
+                          activeView === 'admin'
+                            ? 'bg-amber-50 text-amber-900'
+                            : 'text-amber-800 hover:bg-amber-50/70'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Shield className="w-4 h-4 text-amber-600" />
+                          Admin Control Panel
+                        </span>
+                        {activeView === 'admin' && <Check className="w-4 h-4 text-amber-700" />}
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-slate-100" />
+                    {(
+                      [
+                        { id: 'about', label: t.navAboutUs },
+                        { id: 'contact', label: t.navContactUs },
+                        { id: 'privacy', label: t.navPrivacyPolicy },
+                        { id: 'disclaimer', label: t.navDisclaimer },
+                        { id: 'terms', label: t.navTerms },
+                        { id: 'sitemap', label: t.navSitemap },
+                      ] as const
+                    )
+                      .filter((item) => isAdmin || !siteConfig.hiddenFooterPages.includes(item.id))
+                      .map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveView(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full text-start px-4 py-2.5 text-sm font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                          activeView === item.id
+                            ? 'bg-emerald-50 text-emerald-800 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {activeView === item.id && (
+                          <Check className="w-4 h-4 text-emerald-700" />
+                        )}
+                      </button>
+                    ))}
                   </div>
                 </>
               )}
@@ -2052,56 +2435,64 @@ export default function App() {
           </div>
 
           {/* Center Zone: Desktop clean 3D-accented nav links */}
-          <nav className="hidden md:flex items-center gap-3 lg:gap-4 text-sm font-semibold">
-            <button
-              type="button"
-              onClick={() => setActiveView('ledger')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === 'ledger'
-                  ? 'bg-gradient-to-b from-sky-400 to-sky-600 text-white border-b-2 border-sky-800 shadow-[0_4px_12px_rgba(56,189,248,0.35)]'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              {t.navTripsLedger}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('diesel')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
-                activeView === 'diesel'
-                  ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-white border-b-2 border-amber-800 shadow-[0_4px_12px_rgba(245,158,11,0.4)]'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Fuel className="w-3.5 h-3.5" />
-              {t.navDieselHisab}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('mokhalpha')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === 'mokhalpha'
-                  ? 'bg-gradient-to-b from-orange-400 to-rose-600 text-white border-b-2 border-rose-800 shadow-[0_4px_12px_rgba(244,63,94,0.35)]'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              {t.navMokhalphaLog}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('reports')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === 'reports'
-                  ? 'bg-gradient-to-b from-indigo-400 to-indigo-600 text-white border-b-2 border-indigo-800 shadow-[0_4px_12px_rgba(99,102,241,0.35)]'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              {t.navReportsExport}
-            </button>
+          <nav className="hidden md:flex items-center gap-1.5 lg:gap-2.5 text-xs lg:text-sm font-semibold min-w-0 flex-1 overflow-x-auto no-scrollbar py-1">
+            {(isAdmin || siteConfig.enableTripsModule) && (
+              <button
+                type="button"
+                onClick={() => setActiveView('ledger')}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'ledger'
+                    ? 'bg-gradient-to-b from-sky-400 to-sky-600 text-white border-b-2 border-sky-800 shadow-[0_4px_12px_rgba(56,189,248,0.35)]'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {t.navTripsLedger}
+              </button>
+            )}
+            {(isAdmin || siteConfig.enableDieselModule) && (
+              <button
+                type="button"
+                onClick={() => setActiveView('diesel')}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'diesel'
+                    ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-white border-b-2 border-amber-800 shadow-[0_4px_12px_rgba(245,158,11,0.4)]'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Fuel className="w-3.5 h-3.5" />
+                {t.navDieselHisab}
+              </button>
+            )}
+            {(isAdmin || siteConfig.enableMokhalphaModule) && (
+              <button
+                type="button"
+                onClick={() => setActiveView('mokhalpha')}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'mokhalpha'
+                    ? 'bg-gradient-to-b from-orange-400 to-rose-600 text-white border-b-2 border-rose-800 shadow-[0_4px_12px_rgba(244,63,94,0.35)]'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {t.navMokhalphaLog}
+              </button>
+            )}
+            {(isAdmin || siteConfig.enableReportsModule) && (
+              <button
+                type="button"
+                onClick={() => setActiveView('reports')}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'reports'
+                    ? 'bg-gradient-to-b from-indigo-400 to-indigo-600 text-white border-b-2 border-indigo-800 shadow-[0_4px_12px_rgba(99,102,241,0.35)]'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {t.navReportsExport}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveView('settings')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
                 activeView === 'settings'
                   ? 'bg-gradient-to-b from-teal-400 to-emerald-600 text-white border-b-2 border-emerald-800 shadow-[0_4px_12px_rgba(16,185,129,0.35)]'
                   : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -2110,12 +2501,29 @@ export default function App() {
               <Settings className="w-3.5 h-3.5" />
               {t.navSettings}
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminTargetTab('overview');
+                  setActiveView('admin');
+                }}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  activeView === 'admin'
+                    ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-b-2 border-amber-800 shadow-[0_4px_12px_rgba(245,158,11,0.45)]'
+                    : 'bg-amber-400/20 text-amber-200 border border-amber-400/40 hover:bg-amber-400/30 hover:text-white'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                Admin
+              </button>
+            )}
           </nav>
 
           {/* Right Zone: Language Switcher + Install App + Scan & Log Trip inside Navigation Bar */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 md:flex-initial justify-end">
             <LanguageSwitcher variant="header-dark" />
-            <PWAInstallButton variant="header" />
+            {siteConfig.enablePwaInstall && <PWAInstallButton variant="header" />}
             <button
               type="button"
               onClick={handleOpenCreateModal}
@@ -2129,10 +2537,14 @@ export default function App() {
       </header>
 
       {/* Main Content Workspace (Full-Screen Responsive + Mobile Bottom Tab Clearance) */}
-      <div className="flex-1 w-full px-3 sm:px-6 pt-4 sm:py-6 pb-24 md:pb-6">
+      <div className="flex-1 w-full px-3 sm:px-6 pt-4 sm:py-6 pb-6">
         <main className="space-y-4 sm:space-y-6 min-w-0">
-          {/* Mobile Quick View Switcher (non-sticky, 1-tap access to Diesel Hisab) */}
-          <div className="md:hidden grid grid-cols-5 gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-xs">
+          {/* Mobile Quick View Switcher (non-sticky, 1-tap access to Diesel Ledger + Admin for Admin Only) */}
+          <div
+            className={`md:hidden grid ${
+              isAdmin ? 'grid-cols-6' : 'grid-cols-5'
+            } gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-xs`}
+          >
             {(
               [
                 { id: 'ledger', label: t.tabTrips, activeClass: 'bg-sky-600 text-white' },
@@ -2140,12 +2552,18 @@ export default function App() {
                 { id: 'mokhalpha', label: t.tabFines, activeClass: 'bg-rose-600 text-white' },
                 { id: 'reports', label: t.tabReports, activeClass: 'bg-indigo-600 text-white' },
                 { id: 'settings', label: t.tabSettings, activeClass: 'bg-emerald-600 text-white' },
+                ...(isAdmin
+                  ? [{ id: 'admin' as const, label: 'Admin', activeClass: 'bg-amber-500 text-slate-950' }]
+                  : []),
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveView(tab.id)}
+                onClick={() => {
+                  if (tab.id === 'admin') setAdminTargetTab('overview');
+                  setActiveView(tab.id);
+                }}
                 className={`px-1 py-2 text-[11px] font-bold rounded-lg transition-colors truncate cursor-pointer ${
                   activeView === tab.id
                     ? `${tab.activeClass} shadow-xs`
@@ -2157,7 +2575,37 @@ export default function App() {
             ))}
           </div>
 
-          {activeView === 'diesel' ? (
+          {activeView === 'admin' && isAdmin && user ? (
+            <AdminPanelView
+              adminUid={user.uid}
+              adminEmail={effectiveEmail}
+              siteConfig={siteConfig}
+              pageOverrides={pageOverrides}
+              initialTab={adminTargetTab}
+              initialCmsPage={adminTargetCmsPage}
+            />
+          ) : isInfoPageKind(activeView) ? (
+            <InfoPagesView
+              page={activeView}
+              isAuthenticated={true}
+              isAdmin={isAdmin}
+              siteConfig={siteConfig}
+              pageOverrides={pageOverrides}
+              defaultName={profile.driverName}
+              defaultEmail={user?.email || ''}
+              onNavigate={(view) => {
+                setActiveView(view);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onEditPageInAdmin={(pageKey) => {
+                setAdminTargetCmsPage(pageKey);
+                setAdminTargetTab('pages');
+                setActiveView('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onBack={() => setActiveView('ledger')}
+            />
+          ) : activeView === 'diesel' ? (
             <DieselLedgerView
               records={dieselLogs}
               loading={loadingDieselLogs}
@@ -2197,6 +2645,12 @@ export default function App() {
               onSignInGoogle={handleSignInGoogle}
               onSwitchAccount={handleSwitchAccount}
               onSignOut={handleSignOut}
+              isAdmin={isAdmin}
+              onOpenAdminPanel={() => {
+                setAdminTargetTab('overview');
+                setActiveView('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           ) : (
             <>
@@ -2807,6 +3261,20 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <SiteFooter
+        currentPage={activeView}
+        siteConfig={siteConfig}
+        onNavigate={(page) => {
+          setActiveView(page);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onGoHome={() => {
+          setActiveView('ledger');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        className="mb-14 md:mb-0"
+      />
 
       {/* Modals & Drawers */}
       <DocumentScannerModal

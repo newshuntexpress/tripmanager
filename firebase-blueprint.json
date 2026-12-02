@@ -335,6 +335,241 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized website administrator record granting full panel access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase user UID of the admin.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified email address of the admin.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "description": "Admin role tier.",
+          "enum": ["superadmin", "admin"]
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of admin who granted this role.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Global website configuration, branding, announcements, maintenance mode, and module visibility controls.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Configuration document ID ('global').",
+          "enum": ["global"]
+        },
+        "appBrand": {
+          "type": "string",
+          "description": "Main website brand title.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "appSubtitle": {
+          "type": "string",
+          "description": "Header subtitle tagline.",
+          "maxLength": 160
+        },
+        "supportEmail": {
+          "type": "string",
+          "description": "Official site support email address.",
+          "maxLength": 120
+        },
+        "footerCopyrightPrefix": {
+          "type": "string",
+          "description": "Footer copyright prefix displayed before domain link.",
+          "maxLength": 120
+        },
+        "footerDomainLabel": {
+          "type": "string",
+          "description": "Footer domain link label pointing to main page.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "announcementEnabled": {
+          "type": "boolean",
+          "description": "Whether the site-wide announcement banner is active."
+        },
+        "announcementText": {
+          "type": "string",
+          "description": "Site-wide announcement message text.",
+          "maxLength": 400
+        },
+        "announcementTone": {
+          "type": "string",
+          "description": "Visual severity tone of the announcement banner.",
+          "enum": ["info", "warning", "alert"]
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "Locks non-admin workspace access during maintenance."
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "description": "Custom maintenance screen message shown to non-admin users.",
+          "maxLength": 400
+        },
+        "enableGuestMode": {
+          "type": "boolean",
+          "description": "Allows visitors to open a local guest session."
+        },
+        "enableTripsModule": {
+          "type": "boolean",
+          "description": "Enables Trips Ledger module."
+        },
+        "enableDieselModule": {
+          "type": "boolean",
+          "description": "Enables Diesel Ledger module."
+        },
+        "enableMokhalphaModule": {
+          "type": "boolean",
+          "description": "Enables Mokhalpha Violation Log module."
+        },
+        "enableReportsModule": {
+          "type": "boolean",
+          "description": "Enables Reports & Export module."
+        },
+        "enableBiometricLogin": {
+          "type": "boolean",
+          "description": "Enables FaceID/Fingerprint WebAuthn passkeys."
+        },
+        "enablePwaInstall": {
+          "type": "boolean",
+          "description": "Enables Install Mobile App PWA prompts."
+        },
+        "showFooter": {
+          "type": "boolean",
+          "description": "Controls global visibility of the site footer."
+        },
+        "hiddenFooterPages": {
+          "type": "array",
+          "description": "List of footer info page keys hidden from navigation.",
+          "items": {
+            "type": "string",
+            "enum": ["about", "contact", "privacy", "disclaimer", "terms", "sitemap"]
+          }
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of admin who last updated site config.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "appBrand",
+        "appSubtitle",
+        "supportEmail",
+        "footerCopyrightPrefix",
+        "footerDomainLabel",
+        "announcementEnabled",
+        "announcementText",
+        "announcementTone",
+        "maintenanceMode",
+        "maintenanceMessage",
+        "enableGuestMode",
+        "enableTripsModule",
+        "enableDieselModule",
+        "enableMokhalphaModule",
+        "enableReportsModule",
+        "enableBiometricLogin",
+        "enablePwaInstall",
+        "showFooter",
+        "hiddenFooterPages",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SitePageContent": {
+      "title": "SitePageContent",
+      "description": "Admin-managed CMS override for any public footer/info page.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Page identifier.",
+          "enum": ["about", "contact", "privacy", "disclaimer", "terms", "sitemap"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Custom page heading.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Custom page subtitle.",
+          "maxLength": 300
+        },
+        "badgeText": {
+          "type": "string",
+          "description": "Optional top status/date label inside the page card.",
+          "maxLength": 120
+        },
+        "bodyText": {
+          "type": "string",
+          "description": "Admin-edited plain text / paragraph blocks separated by blank lines.",
+          "maxLength": 15000
+        },
+        "isHidden": {
+          "type": "boolean",
+          "description": "Hides page from public footer when true."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of admin who edited this page.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["id", "title", "subtitle", "badgeText", "bodyText", "isHidden", "updatedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -353,6 +588,18 @@
     "/users/{userId}/dieselLogs/{dieselId}": {
       "schema": { "$ref": "#/entities/DieselRecord" },
       "description": "Driver-owned diesel fuel ledger tracking received and remaining diesel balances."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry readable by admins and target user, writable only by verified admins."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Global site configuration document ('global') publicly readable by visitors and writable only by admins."
+    },
+    "/sitePages/{pageId}": {
+      "schema": { "$ref": "#/entities/SitePageContent" },
+      "description": "Public info page CMS overrides writable only by verified admins."
     }
   }
 }

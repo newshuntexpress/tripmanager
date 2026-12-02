@@ -38,6 +38,13 @@ export interface TranslationStrings {
   navReportsExport: string;
   navSettings: string;
   navSettingsProfile: string;
+  navAboutUs: string;
+  navContactUs: string;
+  navPrivacyPolicy: string;
+  navDisclaimer: string;
+  navTerms: string;
+  navSitemap: string;
+  backToHomeBtn: string;
   allPages: string;
   scanAndLogTrip: string;
 
@@ -406,6 +413,13 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     navReportsExport: 'Reports & Export',
     navSettings: 'Settings',
     navSettingsProfile: 'Settings & Profile',
+    navAboutUs: 'About Us',
+    navContactUs: 'Contact Us',
+    navPrivacyPolicy: 'Privacy Policy',
+    navDisclaimer: 'Disclaimer',
+    navTerms: 'Terms & Conditions',
+    navSitemap: 'Sitemap',
+    backToHomeBtn: 'Back',
     allPages: 'All Pages',
     scanAndLogTrip: 'Scan & Log Trip',
 
@@ -775,6 +789,13 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     navReportsExport: 'التقارير والتصدير',
     navSettings: 'الإعدادات',
     navSettingsProfile: 'الإعدادات والملف الشخصي',
+    navAboutUs: 'من نحن',
+    navContactUs: 'اتصل بنا',
+    navPrivacyPolicy: 'سياسة الخصوصية',
+    navDisclaimer: 'إخلاء المسؤولية',
+    navTerms: 'الشروط والأحكام',
+    navSitemap: 'خريطة الموقع',
+    backToHomeBtn: 'رجوع',
     allPages: 'جميع الصفحات',
     scanAndLogTrip: 'مسح وتسجيل رحلة',
 
@@ -1143,6 +1164,13 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     navReportsExport: 'رپورٹس اور ایکسپورٹ',
     navSettings: 'سیٹنگز',
     navSettingsProfile: 'سیٹنگز اور پروفائل',
+    navAboutUs: 'ہمارے بارے میں',
+    navContactUs: 'ہم سے رابطہ کریں',
+    navPrivacyPolicy: 'رازداری کی پالیسی',
+    navDisclaimer: 'دستبرداری',
+    navTerms: 'شرائط و ضوابط',
+    navSitemap: 'سائٹ میپ',
+    backToHomeBtn: 'واپس',
     allPages: 'تمام صفحات',
     scanAndLogTrip: 'اسکین اور ٹرپ درج کریں',
 
@@ -1511,6 +1539,13 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     navReportsExport: 'रिपोर्ट और एक्सपोर्ट',
     navSettings: 'सेटिंग्स',
     navSettingsProfile: 'सेटिंग्स और प्रोफाइल',
+    navAboutUs: 'हमारे बारे में',
+    navContactUs: 'संपर्क करें',
+    navPrivacyPolicy: 'गोपनीयता नीति',
+    navDisclaimer: 'अस्वीकरण',
+    navTerms: 'नियम एवं शर्तें',
+    navSitemap: 'साइटमैप',
+    backToHomeBtn: 'वापस',
     allPages: 'सभी पेज',
     scanAndLogTrip: 'स्कैन और ट्रिप जोड़ें',
 

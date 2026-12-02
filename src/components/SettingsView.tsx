@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Save,
   ScanFace,
+  Shield,
   ShieldCheck,
   Trash2,
   Upload,
@@ -46,6 +47,8 @@ interface SettingsViewProps {
   onSignInGoogle: () => Promise<void>;
   onSwitchAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  isAdmin?: boolean;
+  onOpenAdminPanel?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -69,6 +72,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSignInGoogle,
   onSwitchAccount,
   onSignOut,
+  isAdmin = false,
+  onOpenAdminPanel,
 }) => {
   const { t } = useLanguage();
   const [fleetTitle, setFleetTitle] = useState(profile.fleetTitle ?? 'Saudi Fleet Logistics');
@@ -326,6 +331,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="p-3 sm:p-3.5 text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl">
           {notice}
         </div>
+      )}
+
+      {isAdmin && onOpenAdminPanel && (
+        <section className="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 text-white border border-amber-400/50 border-b-4 border-b-amber-500 rounded-2xl p-4 sm:p-5 shadow-[0_12px_28px_-10px_rgba(15,23,42,0.28)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
+              <Shield className="w-5 h-5 text-amber-300" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-extrabold text-white">
+                Master Admin Control Panel
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5">
+                Full control over all drivers, trips, diesel records, footer pages, and live site settings.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAdminPanel}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 border-b-2 border-amber-800 rounded-xl shadow-sm hover:brightness-105 active:translate-y-0.5 transition-all cursor-pointer shrink-0"
+          >
+            <Shield className="w-4 h-4 shrink-0" />
+            Open Admin Panel
+          </button>
+        </section>
       )}
 
       {/* Language Selector Section */}

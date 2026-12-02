@@ -1,6 +1,68 @@
 export type PaymentStatus = 'paid' | 'unpaid';
 
-export type ActiveView = 'ledger' | 'diesel' | 'mokhalpha' | 'reports' | 'settings';
+export type InfoPageKey =
+  | 'about'
+  | 'contact'
+  | 'privacy'
+  | 'disclaimer'
+  | 'terms'
+  | 'sitemap';
+
+export type ActiveView =
+  | 'ledger'
+  | 'diesel'
+  | 'mokhalpha'
+  | 'reports'
+  | 'settings'
+  | 'admin'
+  | InfoPageKey;
+
+export type AnnouncementTone = 'info' | 'warning' | 'alert';
+
+export interface AdminUserRecord {
+  uid: string;
+  email: string;
+  role: 'superadmin' | 'admin';
+  addedBy: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface SiteConfig {
+  id: 'global';
+  appBrand: string;
+  appSubtitle: string;
+  supportEmail: string;
+  footerCopyrightPrefix: string;
+  footerDomainLabel: string;
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementTone: AnnouncementTone;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  enableGuestMode: boolean;
+  enableTripsModule: boolean;
+  enableDieselModule: boolean;
+  enableMokhalphaModule: boolean;
+  enableReportsModule: boolean;
+  enableBiometricLogin: boolean;
+  enablePwaInstall: boolean;
+  showFooter: boolean;
+  hiddenFooterPages: InfoPageKey[];
+  updatedBy: string;
+}
+
+export interface SitePageContent {
+  id: InfoPageKey;
+  title: string;
+  subtitle: string;
+  badgeText: string;
+  bodyText: string;
+  isHidden: boolean;
+  updatedBy: string;
+}
+
+export const ADMIN_BOOTSTRAP_EMAIL = 'munna.yadav1977@gmail.com';
 
 export type StatusFilter = 'all' | 'paid' | 'unpaid';
 
@@ -126,6 +188,18 @@ export const VALIDATION_BOUNDS = {
   maxCurrencyAmount: 10000000,
   maxLiters: 100000,
   maxOdometerKm: 10000000,
+  appBrandMaxLength: 80,
+  appSubtitleMaxLength: 160,
+  supportEmailMaxLength: 120,
+  footerCopyrightPrefixMaxLength: 120,
+  footerDomainLabelMaxLength: 80,
+  announcementTextMaxLength: 400,
+  maintenanceMessageMaxLength: 400,
+  pageTitleMaxLength: 100,
+  pageSubtitleMaxLength: 300,
+  pageBadgeMaxLength: 120,
+  pageBodyMaxLength: 15000,
+  adminEmailMaxLength: 160,
 } as const;
 
 export const SAUDI_HUBS = [

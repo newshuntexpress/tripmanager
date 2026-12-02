@@ -11,6 +11,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidPageId(pageId) {
+      return pageId in ['about', 'contact', 'privacy', 'disclaimer', 'terms', 'sitemap'];
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -21,6 +25,21 @@ service cloud.firestore {
 
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'munna.yadav1977@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
     }
 
     function isVerifiedOwner(userId) {
@@ -138,61 +157,208 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // --- Collection Rules ---
+    function isValidAdminUser(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['superadmin', 'admin']
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'id', 'appBrand', 'appSubtitle', 'supportEmail',
+          'footerCopyrightPrefix', 'footerDomainLabel',
+          'announcementEnabled', 'announcementText', 'announcementTone',
+          'maintenanceMode', 'maintenanceMessage',
+          'enableGuestMode', 'enableTripsModule', 'enableDieselModule',
+          'enableMokhalphaModule', 'enableReportsModule', 'enableBiometricLogin',
+          'enablePwaInstall', 'showFooter', 'hiddenFooterPages',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'appBrand', 'appSubtitle', 'supportEmail',
+          'footerCopyrightPrefix', 'footerDomainLabel',
+          'announcementEnabled', 'announcementText', 'announcementTone',
+          'maintenanceMode', 'maintenanceMessage',
+          'enableGuestMode', 'enableTripsModule', 'enableDieselModule',
+          'enableMokhalphaModule', 'enableReportsModule', 'enableBiometricLogin',
+          'enablePwaInstall', 'showFooter', 'hiddenFooterPages',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == 'global'
+        && data.appBrand is string && data.appBrand.size() >= 1 && data.appBrand.size() <= 80
+        && data.appSubtitle is string && data.appSubtitle.size() <= 160
+        && data.supportEmail is string && data.supportEmail.size() <= 120
+        && data.footerCopyrightPrefix is string && data.footerCopyrightPrefix.size() <= 120
+        && data.footerDomainLabel is string && data.footerDomainLabel.size() >= 1 && data.footerDomainLabel.size() <= 80
+        && data.announcementEnabled is bool
+        && data.announcementText is string && data.announcementText.size() <= 400
+        && data.announcementTone in ['info', 'warning', 'alert']
+        && data.maintenanceMode is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 400
+        && data.enableGuestMode is bool
+        && data.enableTripsModule is bool
+        && data.enableDieselModule is bool
+        && data.enableMokhalphaModule is bool
+        && data.enableReportsModule is bool
+        && data.enableBiometricLogin is bool
+        && data.enablePwaInstall is bool
+        && data.showFooter is bool
+        && data.hiddenFooterPages is list
+        && data.hiddenFooterPages.size() <= 6
+        && data.hiddenFooterPages.hasOnly(['about', 'contact', 'privacy', 'disclaimer', 'terms', 'sitemap'])
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSitePage(data, pageId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subtitle', 'badgeText', 'bodyText', 'isHidden', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'badgeText', 'bodyText', 'isHidden', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == pageId && isValidPageId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.subtitle is string && data.subtitle.size() <= 300
+        && data.badgeText is string && data.badgeText.size() <= 120
+        && data.bodyText is string && data.bodyText.size() <= 15000
+        && data.isHidden is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Admin & Global Website Control Rules ---
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || isOwnerRead(adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminUser(incoming(), adminUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminUser(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    // Global site configuration ('global' document readable publicly, writable strictly by Admin)
+    match /siteConfig/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create: if configId == 'global'
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if configId == 'global'
+        && isAdmin()
+        && isValidSiteConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if configId == 'global' && isAdmin();
+    }
+
+    // CMS overrides for public info pages
+    match /sitePages/{pageId} {
+      allow get: if isValidPageId(pageId);
+      allow list: if isAdmin() || (resource.data.isHidden == false && isValidPageId(resource.data.id));
+      allow create: if isValidPageId(pageId)
+        && isAdmin()
+        && isValidSitePage(incoming(), pageId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidPageId(pageId)
+        && isAdmin()
+        && isValidSitePage(incoming(), pageId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidPageId(pageId) && isAdmin();
+    }
+
+    // Admin-only Collection Group Read/List across all drivers
+    match /{path=**}/profile/{profileId} {
+      allow read: if isAdmin();
+    }
+
+    match /{path=**}/trips/{tripId} {
+      allow read: if isAdmin();
+    }
+
+    match /{path=**}/dieselLogs/{dieselId} {
+      allow read: if isAdmin();
+    }
+
+    // --- Collection Rules (Driver-Isolated + Admin Full Override) ---
 
     // Isolated private driver profile
     match /users/{userId}/profile/{profileId} {
-      allow get: if isValidId(userId) && profileId == 'info' && isOwnerRead(userId);
-      allow list: if false;
+      allow get: if isValidId(userId) && profileId == 'info' && (isOwnerRead(userId) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isValidId(userId)
         && profileId == 'info'
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidDriverProfile(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
         && profileId == 'info'
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidDriverProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'driverName', 'truckPlate', 'transportCompany', 'phone',
-          'fleetTitle', 'bannerImageUrl', 'avatarImageUrl', 'scrollingTruckImageUrl', 'updatedAt'
-        ]);
-      allow delete: if false;
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'driverName', 'truckPlate', 'transportCompany', 'phone',
+            'fleetTitle', 'bannerImageUrl', 'avatarImageUrl', 'scrollingTruckImageUrl', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(userId) && profileId == 'info' && isAdmin();
     }
 
     // Driver-owned trip and payment ledger
     match /users/{userId}/trips/{tripId} {
-      allow get: if isValidId(userId) && isValidId(tripId) && isOwnerRead(userId);
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId;
+      allow get: if isValidId(userId) && isValidId(tripId) && (isOwnerRead(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId);
       allow create: if isValidId(userId)
         && isValidId(tripId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidTripRecord(incoming(), userId, tripId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
         && isValidId(tripId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidTripRecord(incoming(), userId, tripId)
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Record payment / settle trip
-          (
+          isAdmin()
+          || (
             existing().paymentStatus == 'unpaid'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'amountReceived', 'remainingAmount', 'paymentStatus', 'updatedAt'
             ])
           )
-          ||
-          // Action: Edit trip details & mokhalpha while unpaid
-          (
+          || (
             existing().paymentStatus == 'unpaid'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo', 'tripAmount',
@@ -201,33 +367,29 @@ service cloud.firestore {
               'handoverDate', 'notes', 'hasScan', 'updatedAt'
             ])
           )
-          ||
-          // Action: Reopen settled trip to unpaid for adjustment or attach scan
-          (
+          || (
             existing().paymentStatus == 'paid'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'paymentStatus', 'amountReceived', 'remainingAmount',
               'deliveryNoteHandedOver', 'handoverDate', 'notes', 'hasScan', 'updatedAt'
             ])
           )
-          ||
-          // Action: Handover delivery note to transport dept (single or bulk, paid or unpaid)
-          (
+          || (
             incoming().diff(existing()).affectedKeys().hasOnly([
               'deliveryNoteHandedOver', 'handoverDate', 'updatedAt'
             ])
           )
         );
-      allow delete: if isValidId(userId) && isValidId(tripId) && isVerifiedOwner(userId);
+      allow delete: if isValidId(userId) && isValidId(tripId) && (isVerifiedOwner(userId) || isAdmin());
     }
 
     // Scanned delivery note / mokhalpha image attachments (1-to-1 with TripRecord)
     match /users/{userId}/tripScans/{tripId} {
-      allow get: if isValidId(userId) && isValidId(tripId) && isOwnerRead(userId);
-      allow list: if false;
+      allow get: if isValidId(userId) && isValidId(tripId) && (isOwnerRead(userId) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isValidId(userId)
         && isValidId(tripId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidTripScan(incoming(), userId, tripId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -237,7 +399,7 @@ service cloud.firestore {
         );
       allow update: if isValidId(userId)
         && isValidId(tripId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidTripScan(incoming(), userId, tripId)
         && incoming().tripId == existing().tripId
         && incoming().ownerId == existing().ownerId
@@ -247,38 +409,36 @@ service cloud.firestore {
           'imageDataUrl', 'mimeType', 'updatedAt'
         ])
         && exists(/databases/$(database)/documents/users/$(userId)/trips/$(tripId));
-      allow delete: if isValidId(userId) && isValidId(tripId) && isVerifiedOwner(userId);
+      allow delete: if isValidId(userId) && isValidId(tripId) && (isVerifiedOwner(userId) || isAdmin());
     }
 
     // Driver-owned diesel fuel accounting ledger
     match /users/{userId}/dieselLogs/{dieselId} {
-      allow get: if isValidId(userId) && isValidId(dieselId) && isOwnerRead(userId);
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId;
+      allow get: if isValidId(userId) && isValidId(dieselId) && (isOwnerRead(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId);
       allow create: if isValidId(userId)
         && isValidId(dieselId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidDieselRecord(incoming(), userId, dieselId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
         && isValidId(dieselId)
-        && isVerifiedOwner(userId)
+        && (isVerifiedOwner(userId) || isAdmin())
         && isValidDieselRecord(incoming(), userId, dieselId)
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Record partial/full diesel received while pending
-          (
+          isAdmin()
+          || (
             existing().status == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'status', 'notes', 'updatedAt'
             ])
           )
-          ||
-          // Action: Edit full diesel entry while pending
-          (
+          || (
             existing().status == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
@@ -287,16 +447,14 @@ service cloud.firestore {
               'odometerKm', 'status', 'notes', 'updatedAt'
             ])
           )
-          ||
-          // Action: Reopen settled diesel entry to pending for adjustment
-          (
+          || (
             existing().status == 'settled'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'notes', 'updatedAt'
             ])
           )
         );
-      allow delete: if isValidId(userId) && isValidId(dieselId) && isVerifiedOwner(userId);
+      allow delete: if isValidId(userId) && isValidId(dieselId) && (isVerifiedOwner(userId) || isAdmin());
     }
   }
 }
