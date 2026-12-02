@@ -1,8 +1,48 @@
 export type PaymentStatus = 'paid' | 'unpaid';
 
-export type ActiveView = 'ledger' | 'mokhalpha' | 'reports' | 'settings';
+export type ActiveView = 'ledger' | 'diesel' | 'mokhalpha' | 'reports' | 'settings';
 
 export type StatusFilter = 'all' | 'paid' | 'unpaid';
+
+export type DieselStatus = 'pending' | 'settled';
+
+export type DieselFilter = 'all' | 'pending' | 'settled';
+
+export type DieselPaymentMethod = 'company_pump' | 'cash' | 'card' | 'pocket';
+
+export interface DieselRecord {
+  id: string;
+  ownerId: string;
+  date: string;
+  stationOrRoute: string;
+  deliveryNo: string;
+  paymentMethod: DieselPaymentMethod;
+  totalAmount: number;
+  receivedAmount: number;
+  remainingAmount: number;
+  totalLiters: number;
+  receivedLiters: number;
+  remainingLiters: number;
+  odometerKm: number;
+  status: DieselStatus;
+  notes: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface DieselFormValues {
+  date: string;
+  stationOrRoute: string;
+  deliveryNo: string;
+  paymentMethod: DieselPaymentMethod;
+  totalAmount: number;
+  receivedAmount: number;
+  totalLiters: number;
+  receivedLiters: number;
+  odometerKm: number;
+  status: DieselStatus;
+  notes: string;
+}
 
 export interface TripRecord {
   id: string;
@@ -79,10 +119,13 @@ export const VALIDATION_BOUNDS = {
   scrollingTruckImageMaxLength: 400000,
   deliveryNoMaxLength: 64,
   cityMaxLength: 100,
+  stationMaxLength: 120,
   mokhalphaDetailsMaxLength: 500,
   notesMaxLength: 500,
   imageDataUrlMaxLength: 750000,
   maxCurrencyAmount: 10000000,
+  maxLiters: 100000,
+  maxOdometerKm: 10000000,
 } as const;
 
 export const SAUDI_HUBS = [

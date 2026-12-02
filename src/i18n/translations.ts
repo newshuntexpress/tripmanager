@@ -33,6 +33,7 @@ export interface TranslationStrings {
 
   // Navigation
   navTripsLedger: string;
+  navDieselHisab: string;
   navMokhalphaLog: string;
   navReportsExport: string;
   navSettings: string;
@@ -307,6 +308,78 @@ export interface TranslationStrings {
   statementHandoverHint: string;
   handedCountLabel: string;
   dnHandoverShort: string;
+
+  // Diesel Hisab (Fuel Accounting Ledger)
+  tabDiesel: string;
+  dieselHeading: string;
+  dieselSubheading: string;
+  addDieselBtn: string;
+  editDieselTitle: string;
+  newDieselTitle: string;
+  dieselModalSubtitle: string;
+  dieselTotalCardLabel: string;
+  dieselReceivedCardLabel: string;
+  dieselRemainingCardLabel: string;
+  dieselLitersCardLabel: string;
+  dieselTotalSub: string;
+  dieselReceivedSub: string;
+  dieselRemainingSub: string;
+  dieselLitersSub: string;
+  dieselSearchPlaceholder: string;
+  dieselFilterAll: string;
+  dieselFilterPending: string;
+  dieselFilterSettled: string;
+  dieselEmptyTitle: string;
+  dieselEmptyHint: string;
+  dieselColDate: string;
+  dieselColStation: string;
+  dieselColTripRef: string;
+  dieselColMethod: string;
+  dieselColTotal: string;
+  dieselColReceived: string;
+  dieselColRemaining: string;
+  dieselColLiters: string;
+  dieselColStatus: string;
+  dieselColActions: string;
+  dieselStatusPending: string;
+  dieselStatusSettled: string;
+  dieselMethodCompanyPump: string;
+  dieselMethodCash: string;
+  dieselMethodCard: string;
+  dieselMethodPocket: string;
+  dieselFieldDate: string;
+  dieselFieldStation: string;
+  dieselFieldStationPlaceholder: string;
+  dieselFieldDeliveryNo: string;
+  dieselFieldDeliveryPlaceholder: string;
+  dieselFieldMethod: string;
+  dieselFieldTotalAmount: string;
+  dieselFieldReceivedAmount: string;
+  dieselFieldRemainingAmount: string;
+  dieselFieldTotalLiters: string;
+  dieselFieldReceivedLiters: string;
+  dieselFieldOdometer: string;
+  dieselFieldStatus: string;
+  dieselFieldNotes: string;
+  dieselFieldNotesPlaceholder: string;
+  dieselSaveBtn: string;
+  dieselUpdateBtn: string;
+  dieselMarkFullBtn: string;
+  dieselReceiveMoreBtn: string;
+  dieselReopenBtn: string;
+  dieselLockedNotice: string;
+  dieselAddPartialLabel: string;
+  dieselQuickAddAmount: string;
+  dieselQuickAddLiters: string;
+  dieselApplyReceiveBtn: string;
+  dieselExportJpeg: string;
+  dieselExportPdf: string;
+  dieselShareBtn: string;
+  dieselWhatsAppBtn: string;
+  dieselSavedNotice: string;
+  dieselDeletedNotice: string;
+  dieselNoMatchHint: string;
+  dieselLitersShort: string;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
@@ -328,6 +401,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     languageDesc: 'Choose your preferred language (English, Arabic, Urdu, or Hindi).',
 
     navTripsLedger: 'Trips Ledger',
+    navDieselHisab: 'Diesel Ledger',
     navMokhalphaLog: 'Mokhalpha Log',
     navReportsExport: 'Reports & Export',
     navSettings: 'Settings',
@@ -605,6 +679,77 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     statementHandoverHint: 'Tap ✓ on any row in the Statement list to mark the delivery note handed over to Transport Dept.',
     handedCountLabel: 'DN handed over',
     dnHandoverShort: 'DN Handed',
+
+    tabDiesel: 'Diesel',
+    dieselHeading: 'Diesel Account & Fuel Balance',
+    dieselSubheading: 'Track how much diesel you received and how much balance is pending to collect.',
+    addDieselBtn: 'Add Diesel Entry',
+    editDieselTitle: 'Edit Diesel Entry',
+    newDieselTitle: 'New Diesel Entry',
+    dieselModalSubtitle: 'Log diesel allowance or pump bill, how much diesel you received, and track remaining balance to collect.',
+    dieselTotalCardLabel: 'Total Diesel Account',
+    dieselReceivedCardLabel: 'Diesel Received',
+    dieselRemainingCardLabel: 'Remaining Balance Due',
+    dieselLitersCardLabel: 'Diesel Quantity (Liters)',
+    dieselTotalSub: 'Approved / total fuel value',
+    dieselReceivedSub: 'Settled & received so far',
+    dieselRemainingSub: 'Pending to collect from dept.',
+    dieselLitersSub: 'Received vs remaining liters',
+    dieselSearchPlaceholder: 'Search station, pump, delivery no., or notes...',
+    dieselFilterAll: 'All',
+    dieselFilterPending: 'Pending',
+    dieselFilterSettled: 'Settled',
+    dieselEmptyTitle: 'No diesel entries logged yet',
+    dieselEmptyHint: 'Tap "Add Diesel Entry" to record diesel received and track any remaining diesel balance due to you.',
+    dieselColDate: 'Date',
+    dieselColStation: 'Pump / Route',
+    dieselColTripRef: 'Trip Ref',
+    dieselColMethod: 'Mode',
+    dieselColTotal: 'Total (SAR)',
+    dieselColReceived: 'Received',
+    dieselColRemaining: 'Remaining',
+    dieselColLiters: 'Liters',
+    dieselColStatus: 'Status',
+    dieselColActions: 'Actions',
+    dieselStatusPending: 'Pending',
+    dieselStatusSettled: 'Settled',
+    dieselMethodCompanyPump: 'Company Pump',
+    dieselMethodCash: 'Cash',
+    dieselMethodCard: 'Fuel Card',
+    dieselMethodPocket: 'Driver Pocket',
+    dieselFieldDate: 'Entry Date',
+    dieselFieldStation: 'Fuel Station / Pump / Route',
+    dieselFieldStationPlaceholder: 'e.g. Aldrees Riyadh, SASCO Dammam...',
+    dieselFieldDeliveryNo: 'Linked Delivery No. (Optional)',
+    dieselFieldDeliveryPlaceholder: 'Select or enter Delivery No.',
+    dieselFieldMethod: 'Payment / Issue Mode',
+    dieselFieldTotalAmount: 'Total Diesel Payable (SAR)',
+    dieselFieldReceivedAmount: 'Diesel Received (SAR)',
+    dieselFieldRemainingAmount: 'Remaining Balance Due (SAR)',
+    dieselFieldTotalLiters: 'Total Liters (Optional)',
+    dieselFieldReceivedLiters: 'Liters Received (Optional)',
+    dieselFieldOdometer: 'Odometer Km (Optional)',
+    dieselFieldStatus: 'Account Status',
+    dieselFieldNotes: 'Notes / Slip No. (Optional)',
+    dieselFieldNotesPlaceholder: 'Pump receipt number or supervisor remarks...',
+    dieselSaveBtn: 'Save Diesel Entry',
+    dieselUpdateBtn: 'Update Diesel Entry',
+    dieselMarkFullBtn: 'Mark Settled',
+    dieselReceiveMoreBtn: 'Receive / Adjust',
+    dieselReopenBtn: 'Reopen as Pending',
+    dieselLockedNotice: 'This diesel entry is marked Settled. Reopen it to adjust total amounts or details.',
+    dieselAddPartialLabel: 'Record Received Diesel / Balance Payment',
+    dieselQuickAddAmount: 'Amount Received Now (SAR)',
+    dieselQuickAddLiters: 'Liters Received Now (L)',
+    dieselApplyReceiveBtn: 'Add to Received',
+    dieselExportJpeg: 'Diesel JPEG',
+    dieselExportPdf: 'Diesel PDF',
+    dieselShareBtn: 'Share Diesel Ledger',
+    dieselWhatsAppBtn: 'WhatsApp',
+    dieselSavedNotice: 'Diesel entry saved.',
+    dieselDeletedNotice: 'Diesel entry deleted.',
+    dieselNoMatchHint: 'Try clearing search or changing the Pending / Settled filter.',
+    dieselLitersShort: 'L',
   },
 
   ar: {
@@ -625,6 +770,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     languageDesc: 'اختر لغتك المفضلة (الإنجليزية، العربية، الأردية، أو الهندية).',
 
     navTripsLedger: 'سجل الرحلات',
+    navDieselHisab: 'حساب الديزل',
     navMokhalphaLog: 'سجل المخالفات',
     navReportsExport: 'التقارير والتصدير',
     navSettings: 'الإعدادات',
@@ -901,6 +1047,77 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     statementHandoverHint: 'اضغط ✓ على أي صف في كشف الحساب لتحديد تسليم البوليصة لقسم النقل.',
     handedCountLabel: 'بوليصة مسلّمة',
     dnHandoverShort: 'تسليم البوليصة',
+
+    tabDiesel: 'الديزل',
+    dieselHeading: 'حساب الديزل والرصيد المتبقي',
+    dieselSubheading: 'تتبّع كمية الديزل المستلمة والمتبقي للاستلام من قسم النقل أو المحطة.',
+    addDieselBtn: 'إضافة سجل ديزل',
+    editDieselTitle: 'تعديل سجل الديزل',
+    newDieselTitle: 'تسجيل حساب ديزل جديد',
+    dieselModalSubtitle: 'سجّل إجمالي الديزل المعتمد والمستلم لمعرفة المتبقي للاستلام بدقة.',
+    dieselTotalCardLabel: 'إجمالي حساب الديزل',
+    dieselReceivedCardLabel: 'الديزل المستلم',
+    dieselRemainingCardLabel: 'المتبقي للاستلام',
+    dieselLitersCardLabel: 'كمية الديزل (لتر)',
+    dieselTotalSub: 'إجمالي قيمة الديزل المعتمدة',
+    dieselReceivedSub: 'المستلم حتى الآن',
+    dieselRemainingSub: 'بانتظار الاستلام',
+    dieselLitersSub: 'اللتر المستلم مقابل المتبقي',
+    dieselSearchPlaceholder: 'ابحث باسم المحطة أو رقم التسليم أو الملاحظات...',
+    dieselFilterAll: 'الكل',
+    dieselFilterPending: 'متبقي',
+    dieselFilterSettled: 'مكتمل',
+    dieselEmptyTitle: 'لا توجد سجلات ديزل بعد',
+    dieselEmptyHint: 'اضغط "إضافة سجل ديزل" لتسجيل الديزل المستلم والمتبقي.',
+    dieselColDate: 'التاريخ',
+    dieselColStation: 'المحطة / المسار',
+    dieselColTripRef: 'مرجع الرحلة',
+    dieselColMethod: 'الطريقة',
+    dieselColTotal: 'الإجمالي (ريال)',
+    dieselColReceived: 'المستلم',
+    dieselColRemaining: 'المتبقي',
+    dieselColLiters: 'اللتر',
+    dieselColStatus: 'الحالة',
+    dieselColActions: 'إجراءات',
+    dieselStatusPending: 'متبقي',
+    dieselStatusSettled: 'مكتمل',
+    dieselMethodCompanyPump: 'محطة الشركة',
+    dieselMethodCash: 'نقداً',
+    dieselMethodCard: 'بطاقة وقود',
+    dieselMethodPocket: 'على حساب السائق',
+    dieselFieldDate: 'تاريخ السجل',
+    dieselFieldStation: 'اسم المحطة / المسار',
+    dieselFieldStationPlaceholder: 'مثال: الدريس الرياض، ساسكو الدمام...',
+    dieselFieldDeliveryNo: 'رقم التسليم المرتبط (اختياري)',
+    dieselFieldDeliveryPlaceholder: 'اختر أو اكتب رقم التسليم',
+    dieselFieldMethod: 'طريقة الصرف / الدفع',
+    dieselFieldTotalAmount: 'إجمالي الديزل المستحق (ريال)',
+    dieselFieldReceivedAmount: 'الديزل المستلم (ريال)',
+    dieselFieldRemainingAmount: 'المتبقي للاستلام (ريال)',
+    dieselFieldTotalLiters: 'إجمالي اللترات (اختياري)',
+    dieselFieldReceivedLiters: 'اللترات المستلمة (اختياري)',
+    dieselFieldOdometer: 'قراءة العداد كم (اختياري)',
+    dieselFieldStatus: 'حالة الحساب',
+    dieselFieldNotes: 'ملاحظات / رقم الإيصال (اختياري)',
+    dieselFieldNotesPlaceholder: 'رقم فاتورة المحطة أو ملاحظات...',
+    dieselSaveBtn: 'حفظ سجل الديزل',
+    dieselUpdateBtn: 'تحديث سجل الديزل',
+    dieselMarkFullBtn: 'تحديد مكتمل',
+    dieselReceiveMoreBtn: 'استلام / تعديل',
+    dieselReopenBtn: 'إعادة الفتح كمتبقي',
+    dieselLockedNotice: 'تم إقفال هذا السجل كمكتمل. أعد فتحه لتعديل المبالغ.',
+    dieselAddPartialLabel: 'تسجيل دفعة ديزل مستلمة',
+    dieselQuickAddAmount: 'المبلغ المستلم الآن (ريال)',
+    dieselQuickAddLiters: 'اللترات المستلمة الآن',
+    dieselApplyReceiveBtn: 'إضافة للمستلم',
+    dieselExportJpeg: 'تصدير JPEG',
+    dieselExportPdf: 'تصدير PDF',
+    dieselShareBtn: 'مشاركة الحساب',
+    dieselWhatsAppBtn: 'إرسال واتساب',
+    dieselSavedNotice: 'تم حفظ سجل الديزل.',
+    dieselDeletedNotice: 'تم حذف سجل الديزل.',
+    dieselNoMatchHint: 'جرّب مسح البحث أو تغيير فلتر الحالة.',
+    dieselLitersShort: 'لتر',
   },
 
   ur: {
@@ -921,6 +1138,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     languageDesc: 'اپنی پسندیدہ زبان منتخب کریں (انگریزی، عربی، اردو، یا ہندی)۔',
 
     navTripsLedger: 'ٹرپس لیجر',
+    navDieselHisab: 'ڈیزل حساب',
     navMokhalphaLog: 'مخالفة لاگ',
     navReportsExport: 'رپورٹس اور ایکسپورٹ',
     navSettings: 'سیٹنگز',
@@ -1197,6 +1415,77 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     statementHandoverHint: 'اسٹیٹمنٹ لسٹ میں کسی بھی ٹرپ پر ✓ دبا کر ڈیلیوری نوٹ ہینڈ اوور مارک کریں۔',
     handedCountLabel: 'ڈیلیوری نوٹس جمع',
     dnHandoverShort: 'ہینڈ اوور',
+
+    tabDiesel: 'ڈیزل',
+    dieselHeading: 'ڈیزل حساب (ملا اور باقی)',
+    dieselSubheading: 'حساب رکھیں کہ کتنا ڈیزل ملا ہے اور کتنا ڈیزل ابھی لینا باقی ہے۔',
+    addDieselBtn: 'ڈیزل اندراج شامل کریں',
+    editDieselTitle: 'ڈیزل اندراج ترمیم',
+    newDieselTitle: 'نیا ڈیزل حساب اندراج',
+    dieselModalSubtitle: 'کل ڈیزل، ملا ہوا ڈیزل اور لینے والا باقی ڈیزل درج کریں۔',
+    dieselTotalCardLabel: 'کل ڈیزل حساب',
+    dieselReceivedCardLabel: 'ڈیزل ملا',
+    dieselRemainingCardLabel: 'باقی لینا ہے',
+    dieselLitersCardLabel: 'ڈیزل مقدار (لیٹر)',
+    dieselTotalSub: 'کل منظور شدہ یا بل ڈیزل',
+    dieselReceivedSub: 'اب تک وصول شدہ ڈیزل',
+    dieselRemainingSub: 'کمپنی / پمپ سے لینا باقی',
+    dieselLitersSub: 'ملا اور باقی لیٹر',
+    dieselSearchPlaceholder: 'پمپ، روٹ، ڈیلیوری نمبر یا نوٹ تلاش کریں...',
+    dieselFilterAll: 'سب',
+    dieselFilterPending: 'باقی ہے',
+    dieselFilterSettled: 'پورا ملا',
+    dieselEmptyTitle: 'ابھی کوئی ڈیزل اندراج نہیں ہے',
+    dieselEmptyHint: 'کتنا ڈیزل ملا اور کتنا باقی ہے یہ ریکارڈ کرنے کے لیے "ڈیزل اندراج شامل کریں" دبائیں۔',
+    dieselColDate: 'تاریخ',
+    dieselColStation: 'پمپ / روٹ',
+    dieselColTripRef: 'ٹرپ نمبر',
+    dieselColMethod: 'طریقہ',
+    dieselColTotal: 'کل (SAR)',
+    dieselColReceived: 'ملا (SAR)',
+    dieselColRemaining: 'باقی (SAR)',
+    dieselColLiters: 'لیٹر',
+    dieselColStatus: 'حیثیت',
+    dieselColActions: 'عمل',
+    dieselStatusPending: 'باقی ہے',
+    dieselStatusSettled: 'پورا ملا',
+    dieselMethodCompanyPump: 'کمپنی پمپ',
+    dieselMethodCash: 'نقد (کیش)',
+    dieselMethodCard: 'فیول کارڈ',
+    dieselMethodPocket: 'اپنی جیب سے',
+    dieselFieldDate: 'تاریخ',
+    dieselFieldStation: 'پمپ کا نام / روٹ',
+    dieselFieldStationPlaceholder: 'مثلاً الدریس ریاض، ساسکو دمام...',
+    dieselFieldDeliveryNo: 'ڈیلیوری نمبر (اختیاری)',
+    dieselFieldDeliveryPlaceholder: 'ڈیلیوری نمبر لکھیں یا منتخب کریں',
+    dieselFieldMethod: 'ادائیگی / ڈیزل طریقہ',
+    dieselFieldTotalAmount: 'کل ڈیزل رقم (SAR)',
+    dieselFieldReceivedAmount: 'کتنا ڈیزل ملا (SAR)',
+    dieselFieldRemainingAmount: 'کتنا باقی ہے لینا (SAR)',
+    dieselFieldTotalLiters: 'کل لیٹر (اختیاری)',
+    dieselFieldReceivedLiters: 'ملے ہوئے لیٹر (اختیاری)',
+    dieselFieldOdometer: 'میٹر کلومیٹر (اختیاری)',
+    dieselFieldStatus: 'حساب کی حیثیت',
+    dieselFieldNotes: 'نوٹس / پرچی نمبر (اختیاری)',
+    dieselFieldNotesPlaceholder: 'پمپ رسید نمبر یا تفصیل...',
+    dieselSaveBtn: 'ڈیزل حساب محفوظ کریں',
+    dieselUpdateBtn: 'تبدیلی محفوظ کریں',
+    dieselMarkFullBtn: 'پورا ملا کریں',
+    dieselReceiveMoreBtn: 'وصولی / ترمیم',
+    dieselReopenBtn: 'باقی کے طور پر کھولیں',
+    dieselLockedNotice: 'یہ ڈیزل حساب مکمل ہو چکا ہے۔ تبدیلی کے لیے دوبارہ کھولیں۔',
+    dieselAddPartialLabel: 'ملا ہوا ڈیزل شامل کریں',
+    dieselQuickAddAmount: 'ابھی ملی رقم (SAR)',
+    dieselQuickAddLiters: 'ابھی ملے لیٹر',
+    dieselApplyReceiveBtn: 'وصولی میں شامل کریں',
+    dieselExportJpeg: 'ڈیزل JPEG',
+    dieselExportPdf: 'ڈیزل PDF',
+    dieselShareBtn: 'حساب شیئر کریں',
+    dieselWhatsAppBtn: 'واٹس ایپ پر بھیجیں',
+    dieselSavedNotice: 'ڈیزل حساب محفوظ ہو گیا۔',
+    dieselDeletedNotice: 'ڈیزل اندراج حذف ہو گیا۔',
+    dieselNoMatchHint: 'تلاش صاف کریں یا فلٹر تبدیل کریں۔',
+    dieselLitersShort: 'لیٹر',
   },
 
   hi: {
@@ -1217,6 +1506,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     languageDesc: 'अपनी पसंदीदा भाषा चुनें (English, Arabic, Urdu, या Hindi)।',
 
     navTripsLedger: 'ट्रिप्स लेजर',
+    navDieselHisab: 'डीजल हिसाब',
     navMokhalphaLog: 'मुखालफा लॉग',
     navReportsExport: 'रिपोर्ट और एक्सपोर्ट',
     navSettings: 'सेटिंग्स',
@@ -1493,5 +1783,76 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     statementHandoverHint: 'स्टेटमेंट सूची में किसी भी पंक्ति पर ✓ दबाकर डिलीवरी नोट हैंडओवर मार्क करें।',
     handedCountLabel: 'DN हैंडओवर',
     dnHandoverShort: 'DN हैंडओवर',
+
+    tabDiesel: 'डीजल',
+    dieselHeading: 'डीजल हिसाब (मिला और बाकी)',
+    dieselSubheading: 'ट्रैक करें कि कितना डीजल मिला और कितना डीजल अभी लेना बाकी है।',
+    addDieselBtn: 'डीजल एंट्री जोड़ें',
+    editDieselTitle: 'डीजल एंट्री बदलें',
+    newDieselTitle: 'नया डीजल हिसाब दर्ज करें',
+    dieselModalSubtitle: 'कुल डीजल, मिला हुआ डीजल और लेना बाकी हिसाब दर्ज करें।',
+    dieselTotalCardLabel: 'कुल डीजल हिसाब',
+    dieselReceivedCardLabel: 'कितना डीजल मिला',
+    dieselRemainingCardLabel: 'कितना बाकी है लेना',
+    dieselLitersCardLabel: 'डीजल मात्रा (लीटर)',
+    dieselTotalSub: 'कुल स्वीकृत / बिल डीजल',
+    dieselReceivedSub: 'अब तक मिला हुआ डीजल',
+    dieselRemainingSub: 'विभाग / पंप से लेना बाकी',
+    dieselLitersSub: 'मिला बनाम बाकी लीटर',
+    dieselSearchPlaceholder: 'पंप, रूट, डिलीवरी नं. या नोट्स खोजें...',
+    dieselFilterAll: 'सभी',
+    dieselFilterPending: 'बाकी है',
+    dieselFilterSettled: 'पूरा मिला',
+    dieselEmptyTitle: 'अभी कोई डीजल एंट्री दर्ज नहीं है',
+    dieselEmptyHint: 'कितना डीजल मिला और कितना बाकी है यह दर्ज करने के लिए "डीजल एंट्री जोड़ें" पर क्लिक करें।',
+    dieselColDate: 'तारीख',
+    dieselColStation: 'पंप / रूट',
+    dieselColTripRef: 'ट्रिप नं.',
+    dieselColMethod: 'माध्यम',
+    dieselColTotal: 'कुल (SAR)',
+    dieselColReceived: 'मिला (SAR)',
+    dieselColRemaining: 'बाकी (SAR)',
+    dieselColLiters: 'लीटर',
+    dieselColStatus: 'स्थिति',
+    dieselColActions: 'कार्रवाई',
+    dieselStatusPending: 'बाकी है',
+    dieselStatusSettled: 'पूरा मिला',
+    dieselMethodCompanyPump: 'कंपनी पंप',
+    dieselMethodCash: 'नकद (Cash)',
+    dieselMethodCard: 'फ्यूल कार्ड',
+    dieselMethodPocket: 'खुद के पास से',
+    dieselFieldDate: 'तारीख',
+    dieselFieldStation: 'पंप / स्टेशन / रूट',
+    dieselFieldStationPlaceholder: 'जैसे Aldrees रियाद, SASCO दम्मम...',
+    dieselFieldDeliveryNo: 'लिंक्ड डिलीवरी नं. (वैकल्पिक)',
+    dieselFieldDeliveryPlaceholder: 'डिलीवरी नंबर चुनें या लिखें',
+    dieselFieldMethod: 'डीजल / पेमेंट माध्यम',
+    dieselFieldTotalAmount: 'कुल डीजल राशि (SAR)',
+    dieselFieldReceivedAmount: 'कितना डीजल मिला (SAR)',
+    dieselFieldRemainingAmount: 'कितना बाकी है लेना (SAR)',
+    dieselFieldTotalLiters: 'कुल लीटर (वैकल्पिक)',
+    dieselFieldReceivedLiters: 'मिला लीटर (वैकल्पिक)',
+    dieselFieldOdometer: 'ओडोमीटर Km (वैकल्पिक)',
+    dieselFieldStatus: 'हिसाब स्थिति',
+    dieselFieldNotes: 'नोट्स / पर्ची नं. (वैकल्पिक)',
+    dieselFieldNotesPlaceholder: 'पंप रसीद नंबर या विवरण...',
+    dieselSaveBtn: 'डीजल हिसाब सेव करें',
+    dieselUpdateBtn: 'बदलाव सेव करें',
+    dieselMarkFullBtn: 'पूरा मिला मार्क करें',
+    dieselReceiveMoreBtn: 'मिला जोड़ें / बदलें',
+    dieselReopenBtn: 'बाकी के रूप में खोलें',
+    dieselLockedNotice: 'यह डीजल हिसाब पूरा हो चुका है। राशि बदलने के लिए दोबारा खोलें।',
+    dieselAddPartialLabel: 'मिला हुआ डीजल जोड़ें',
+    dieselQuickAddAmount: 'अभी मिली राशि (SAR)',
+    dieselQuickAddLiters: 'अभी मिला लीटर (L)',
+    dieselApplyReceiveBtn: 'मिले हुए में जोड़ें',
+    dieselExportJpeg: 'डीजल JPEG',
+    dieselExportPdf: 'डीजल PDF',
+    dieselShareBtn: 'हिसाब शेयर करें',
+    dieselWhatsAppBtn: 'WhatsApp पर भेजें',
+    dieselSavedNotice: 'डीजल हिसाब सेव हो गया।',
+    dieselDeletedNotice: 'डीजल एंट्री हटाई गई।',
+    dieselNoMatchHint: 'खोज साफ़ करें या बाकी/पूरा फ़िल्टर बदलें।',
+    dieselLitersShort: 'ली.',
   },
 };

@@ -106,6 +106,38 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDieselRecord(data, userId, dieselId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
+          'totalAmount', 'receivedAmount', 'remainingAmount',
+          'totalLiters', 'receivedLiters', 'remainingLiters',
+          'odometerKm', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
+          'totalAmount', 'receivedAmount', 'remainingAmount',
+          'totalLiters', 'receivedLiters', 'remainingLiters',
+          'odometerKm', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == dieselId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.stationOrRoute is string && data.stationOrRoute.size() >= 1 && data.stationOrRoute.size() <= 120
+        && data.deliveryNo is string && data.deliveryNo.size() <= 64
+        && data.paymentMethod in ['company_pump', 'cash', 'card', 'pocket']
+        && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && (data.receivedAmount is int || data.receivedAmount is float) && data.receivedAmount >= 0 && data.receivedAmount <= 10000000
+        && (data.remainingAmount is int || data.remainingAmount is float) && data.remainingAmount >= 0 && data.remainingAmount <= 10000000
+        && (data.totalLiters is int || data.totalLiters is float) && data.totalLiters >= 0 && data.totalLiters <= 100000
+        && (data.receivedLiters is int || data.receivedLiters is float) && data.receivedLiters >= 0 && data.receivedLiters <= 100000
+        && (data.remainingLiters is int || data.remainingLiters is float) && data.remainingLiters >= 0 && data.remainingLiters <= 100000
+        && (data.odometerKm is int || data.odometerKm is float) && data.odometerKm >= 0 && data.odometerKm <= 10000000
+        && data.status in ['pending', 'settled']
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Isolated private driver profile
@@ -216,6 +248,55 @@ service cloud.firestore {
         ])
         && exists(/databases/$(database)/documents/users/$(userId)/trips/$(tripId));
       allow delete: if isValidId(userId) && isValidId(tripId) && isVerifiedOwner(userId);
+    }
+
+    // Driver-owned diesel fuel accounting ledger
+    match /users/{userId}/dieselLogs/{dieselId} {
+      allow get: if isValidId(userId) && isValidId(dieselId) && isOwnerRead(userId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && request.auth.uid == userId;
+      allow create: if isValidId(userId)
+        && isValidId(dieselId)
+        && isVerifiedOwner(userId)
+        && isValidDieselRecord(incoming(), userId, dieselId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(dieselId)
+        && isVerifiedOwner(userId)
+        && isValidDieselRecord(incoming(), userId, dieselId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record partial/full diesel received while pending
+          (
+            existing().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'status', 'notes', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Edit full diesel entry while pending
+          (
+            existing().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
+              'totalAmount', 'receivedAmount', 'remainingAmount',
+              'totalLiters', 'receivedLiters', 'remainingLiters',
+              'odometerKm', 'status', 'notes', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Reopen settled diesel entry to pending for adjustment
+          (
+            existing().status == 'settled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isValidId(dieselId) && isVerifiedOwner(userId);
     }
   }
 }

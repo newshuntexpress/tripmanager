@@ -226,6 +226,115 @@
         }
       },
       "required": ["tripId", "ownerId", "imageDataUrl", "mimeType", "createdAt", "updatedAt"]
+    },
+    "DieselRecord": {
+      "title": "DieselRecord",
+      "description": "Driver diesel fuel ledger tracking total diesel approved/billed, diesel received, and remaining diesel balance to collect.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Diesel log document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Fuel entry date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "stationOrRoute": {
+          "type": "string",
+          "description": "Fuel station, pump name, or route label.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "deliveryNo": {
+          "type": "string",
+          "description": "Optional linked delivery note or trip reference.",
+          "maxLength": 64
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "How diesel was issued or funded.",
+          "enum": ["company_pump", "cash", "card", "pocket"]
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total approved or billed diesel amount in SAR."
+        },
+        "receivedAmount": {
+          "type": "number",
+          "description": "Diesel amount already received in SAR."
+        },
+        "remainingAmount": {
+          "type": "number",
+          "description": "Remaining diesel amount still due to receive in SAR."
+        },
+        "totalLiters": {
+          "type": "number",
+          "description": "Total diesel quantity in liters (0 if not tracked)."
+        },
+        "receivedLiters": {
+          "type": "number",
+          "description": "Diesel quantity already received in liters."
+        },
+        "remainingLiters": {
+          "type": "number",
+          "description": "Remaining diesel quantity due in liters."
+        },
+        "odometerKm": {
+          "type": "number",
+          "description": "Optional truck odometer reading in kilometers."
+        },
+        "status": {
+          "type": "string",
+          "description": "Collection settlement status.",
+          "enum": ["pending", "settled"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional pump slip or settlement remarks.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "stationOrRoute",
+        "deliveryNo",
+        "paymentMethod",
+        "totalAmount",
+        "receivedAmount",
+        "remainingAmount",
+        "totalLiters",
+        "receivedLiters",
+        "remainingLiters",
+        "odometerKm",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -240,6 +349,10 @@
     "/users/{userId}/tripScans/{tripId}": {
       "schema": { "$ref": "#/entities/TripScan" },
       "description": "Scanned delivery document images linked 1-to-1 with TripRecord."
+    },
+    "/users/{userId}/dieselLogs/{dieselId}": {
+      "schema": { "$ref": "#/entities/DieselRecord" },
+      "description": "Driver-owned diesel fuel ledger tracking received and remaining diesel balances."
     }
   }
 }

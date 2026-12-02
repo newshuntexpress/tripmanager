@@ -27,6 +27,7 @@ import {
   FileImage,
   FileText,
   Fingerprint,
+  Fuel,
   Check,
   Lock,
   LogIn,
@@ -52,6 +53,9 @@ import {
 } from './firebase';
 import {
   ActiveView,
+  DieselFormValues,
+  DieselPaymentMethod,
+  DieselRecord,
   DriverProfile,
   StatusFilter,
   TripFormValues,
@@ -73,6 +77,8 @@ import { TripDetailDrawer } from './components/TripDetailDrawer';
 import { ReportsView } from './components/ReportsView';
 import { ProfileModal } from './components/ProfileModal';
 import { SettingsView } from './components/SettingsView';
+import { DieselLedgerView } from './components/DieselLedgerView';
+import { DieselModal } from './components/DieselModal';
 import { AttachmentPreview } from './components/AttachmentPreview';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -123,6 +129,12 @@ export default function App() {
   const [cloudTrips, setCloudTrips] = useState<TripRecord[]>([]);
   const [localTrips, setLocalTrips] = useState<TripRecord[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(true);
+
+  const [cloudDieselLogs, setCloudDieselLogs] = useState<DieselRecord[]>([]);
+  const [localDieselLogs, setLocalDieselLogs] = useState<DieselRecord[]>([]);
+  const [loadingDieselLogs, setLoadingDieselLogs] = useState(true);
+  const [dieselModalOpen, setDieselModalOpen] = useState(false);
+  const [editingDiesel, setEditingDiesel] = useState<DieselRecord | null>(null);
 
   const [profile, setProfile] = useState<DriverProfile>(() => createFreshProfile());
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
@@ -214,6 +226,8 @@ export default function App() {
       setEditingTrip(null);
       setEditingScanUrl(null);
       setScannerOpen(false);
+      setEditingDiesel(null);
+      setDieselModalOpen(false);
       setProfileModalOpen(false);
       setSearchQuery('');
       setStatusFilter('all');
@@ -226,12 +240,16 @@ export default function App() {
 
       if (!firebaseUser) {
         setCloudTrips([]);
+        setCloudDieselLogs([]);
         setProfile(createFreshProfile());
         setLoadingTrips(false);
+        setLoadingDieselLogs(false);
       } else {
         setGuestMode(false);
         setLocalTrips([]);
         setCloudTrips([]);
+        setLocalDieselLogs([]);
+        setCloudDieselLogs([]);
         if (
           getBiometricLockOnOpen() &&
           getStoredBiometricPasskeys().length > 0 &&
@@ -361,13 +379,66 @@ export default function App() {
       }
     );
 
+    setLoadingDieselLogs(true);
+    const dieselPath = `users/${user.uid}/dieselLogs`;
+    const dieselQuery = query(
+      collection(db, dieselPath),
+      where('ownerId', '==', user.uid)
+    );
+
+    const unsubDiesel = onSnapshot(
+      dieselQuery,
+      (snapshot) => {
+        const validMethods = new Set<DieselPaymentMethod>([
+          'company_pump',
+          'cash',
+          'card',
+          'pocket',
+        ]);
+        const next: DieselRecord[] = snapshot.docs
+          .map((docSnap) => {
+            const data = docSnap.data();
+            const pm = String(data.paymentMethod ?? 'company_pump') as DieselPaymentMethod;
+            return {
+              id: String(data.id ?? docSnap.id),
+              ownerId: String(data.ownerId ?? user.uid),
+              date: String(data.date ?? ''),
+              stationOrRoute: String(data.stationOrRoute ?? ''),
+              deliveryNo: String(data.deliveryNo ?? ''),
+              paymentMethod: validMethods.has(pm) ? pm : 'company_pump',
+              totalAmount: Number(data.totalAmount ?? 0),
+              receivedAmount: Number(data.receivedAmount ?? 0),
+              remainingAmount: Number(data.remainingAmount ?? 0),
+              totalLiters: Number(data.totalLiters ?? 0),
+              receivedLiters: Number(data.receivedLiters ?? 0),
+              remainingLiters: Number(data.remainingLiters ?? 0),
+              odometerKm: Number(data.odometerKm ?? 0),
+              status: (data.status === 'settled' ? 'settled' : 'pending') as 'pending' | 'settled',
+              notes: String(data.notes ?? ''),
+            };
+          })
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+        setCloudDieselLogs(next);
+        setLoadingDieselLogs(false);
+        setEditingDiesel((prev) =>
+          prev ? next.find((item) => item.id === prev.id) ?? null : null
+        );
+      },
+      (error) => {
+        setLoadingDieselLogs(false);
+        handleFirestoreError(error, OperationType.LIST, dieselPath);
+      }
+    );
+
     return () => {
       unsubTrips();
       unsubProfile();
+      unsubDiesel();
     };
   }, [authReady, user]);
 
   const trips = user ? cloudTrips : localTrips;
+  const dieselLogs = user ? cloudDieselLogs : localDieselLogs;
 
   const fetchScanForTrip = useCallback(
     async (trip: TripRecord): Promise<string | null> => {
@@ -468,6 +539,9 @@ export default function App() {
     setBiometricVerifiedCred(null);
     setBiometricError('');
     setLocalTrips([]);
+    setLocalDieselLogs([]);
+    setEditingDiesel(null);
+    setDieselModalOpen(false);
     setProfile(createFreshProfile());
     await signOut(auth);
   };
@@ -476,6 +550,7 @@ export default function App() {
     setBiometricLocked(false);
     setBiometricError('');
     setLocalTrips([]);
+    setLocalDieselLogs([]);
     setProfile(createFreshProfile('guest', 'Guest Driver'));
     setGuestMode(true);
   };
@@ -497,6 +572,7 @@ export default function App() {
       setBiometricLockOnOpenState(true);
       setBiometricLocked(false);
       setLocalTrips([]);
+      setLocalDieselLogs([]);
       setProfile(createFreshProfile(result.credential.userId, result.credential.displayName));
       setGuestMode(true);
     } catch (err) {
@@ -521,6 +597,7 @@ export default function App() {
       setBiometricLocked(false);
       if (!user) {
         setLocalTrips([]);
+        setLocalDieselLogs([]);
         setProfile(createFreshProfile(result.credential.userId, result.credential.displayName));
         setGuestMode(true);
       }
@@ -974,6 +1051,222 @@ export default function App() {
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, tripPath);
+    }
+  };
+
+  const handleOpenCreateDiesel = () => {
+    setEditingDiesel(null);
+    setDieselModalOpen(true);
+  };
+
+  const handleOpenEditDiesel = (entry: DieselRecord) => {
+    setEditingDiesel(entry);
+    setDieselModalOpen(true);
+  };
+
+  const handleSaveDiesel = async (values: DieselFormValues, existing: DieselRecord | null) => {
+    const cleanDate = VALIDATION_BOUNDS.datePattern.test(values.date)
+      ? values.date
+      : getTodayDateString();
+    const cleanStation =
+      values.stationOrRoute.trim().slice(0, VALIDATION_BOUNDS.stationMaxLength) || 'Fuel Station';
+    const cleanDelivery = values.deliveryNo.trim().slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength);
+    const cleanNotes = values.notes.trim().slice(0, VALIDATION_BOUNDS.notesMaxLength);
+
+    const totalAmount = Math.min(
+      VALIDATION_BOUNDS.maxCurrencyAmount,
+      Math.max(0, Number(values.totalAmount) || 0)
+    );
+    const receivedAmount = Math.min(
+      VALIDATION_BOUNDS.maxCurrencyAmount,
+      Math.max(0, Number(values.receivedAmount) || 0)
+    );
+    const remainingAmount =
+      values.status === 'settled'
+        ? 0
+        : Math.max(0, Number((totalAmount - receivedAmount).toFixed(2)));
+
+    const totalLiters = Math.min(
+      VALIDATION_BOUNDS.maxLiters,
+      Math.max(0, Number(values.totalLiters) || 0)
+    );
+    const receivedLiters = Math.min(
+      VALIDATION_BOUNDS.maxLiters,
+      Math.max(0, Number(values.receivedLiters) || 0)
+    );
+    const remainingLiters =
+      values.status === 'settled'
+        ? 0
+        : Math.max(0, Number((totalLiters - receivedLiters).toFixed(2)));
+
+    const odometerKm = Math.min(
+      VALIDATION_BOUNDS.maxOdometerKm,
+      Math.max(0, Math.round(Number(values.odometerKm) || 0))
+    );
+
+    if (!user) {
+      const id = existing ? existing.id : `diesel_${Date.now()}`;
+      const record: DieselRecord = {
+        id,
+        ownerId: 'guest',
+        date: cleanDate,
+        stationOrRoute: cleanStation,
+        deliveryNo: cleanDelivery,
+        paymentMethod: values.paymentMethod,
+        totalAmount: Number(totalAmount.toFixed(2)),
+        receivedAmount: Number(receivedAmount.toFixed(2)),
+        remainingAmount,
+        totalLiters: Number(totalLiters.toFixed(2)),
+        receivedLiters: Number(receivedLiters.toFixed(2)),
+        remainingLiters,
+        odometerKm,
+        status: values.status,
+        notes: cleanNotes,
+      };
+      setLocalDieselLogs((prev) =>
+        existing ? prev.map((item) => (item.id === existing.id ? record : item)) : [record, ...prev]
+      );
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+      return;
+    }
+
+    const dieselId = existing
+      ? existing.id
+      : sanitizeId(`diesel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    const dieselPath = `users/${user.uid}/dieselLogs/${dieselId}`;
+    const dieselRef = doc(db, 'users', user.uid, 'dieselLogs', dieselId);
+
+    try {
+      if (!existing) {
+        await setDoc(dieselRef, {
+          id: dieselId,
+          ownerId: user.uid,
+          date: cleanDate,
+          stationOrRoute: cleanStation,
+          deliveryNo: cleanDelivery,
+          paymentMethod: values.paymentMethod,
+          totalAmount: Number(totalAmount.toFixed(2)),
+          receivedAmount: Number(receivedAmount.toFixed(2)),
+          remainingAmount,
+          totalLiters: Number(totalLiters.toFixed(2)),
+          receivedLiters: Number(receivedLiters.toFixed(2)),
+          remainingLiters,
+          odometerKm,
+          status: values.status,
+          notes: cleanNotes,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (existing.status === 'settled') {
+        await updateDoc(dieselRef, {
+          status: values.status,
+          receivedAmount: Number(receivedAmount.toFixed(2)),
+          remainingAmount,
+          receivedLiters: Number(receivedLiters.toFixed(2)),
+          remainingLiters,
+          notes: cleanNotes,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(dieselRef, {
+          date: cleanDate,
+          stationOrRoute: cleanStation,
+          deliveryNo: cleanDelivery,
+          paymentMethod: values.paymentMethod,
+          totalAmount: Number(totalAmount.toFixed(2)),
+          receivedAmount: Number(receivedAmount.toFixed(2)),
+          remainingAmount,
+          totalLiters: Number(totalLiters.toFixed(2)),
+          receivedLiters: Number(receivedLiters.toFixed(2)),
+          remainingLiters,
+          odometerKm,
+          status: values.status,
+          notes: cleanNotes,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, dieselPath);
+    }
+  };
+
+  const handleMarkFullDieselReceived = async (entry: DieselRecord) => {
+    if (!user) {
+      setLocalDieselLogs((prev) =>
+        prev.map((item) =>
+          item.id === entry.id
+            ? {
+                ...item,
+                receivedAmount: item.totalAmount,
+                remainingAmount: 0,
+                receivedLiters: item.totalLiters,
+                remainingLiters: 0,
+                status: 'settled',
+              }
+            : item
+        )
+      );
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+      return;
+    }
+
+    const dieselPath = `users/${user.uid}/dieselLogs/${entry.id}`;
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'dieselLogs', entry.id), {
+        receivedAmount: entry.totalAmount,
+        remainingAmount: 0,
+        receivedLiters: entry.totalLiters,
+        remainingLiters: 0,
+        status: 'settled',
+        updatedAt: serverTimestamp(),
+      });
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, dieselPath);
+    }
+  };
+
+  const handleReopenDiesel = async (entry: DieselRecord) => {
+    if (!user) {
+      setLocalDieselLogs((prev) =>
+        prev.map((item) => (item.id === entry.id ? { ...item, status: 'pending' } : item))
+      );
+      setEditingDiesel((prev) => (prev && prev.id === entry.id ? { ...prev, status: 'pending' } : prev));
+      return;
+    }
+
+    const dieselPath = `users/${user.uid}/dieselLogs/${entry.id}`;
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'dieselLogs', entry.id), {
+        status: 'pending',
+        updatedAt: serverTimestamp(),
+      });
+      setEditingDiesel((prev) => (prev && prev.id === entry.id ? { ...prev, status: 'pending' } : prev));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, dieselPath);
+    }
+  };
+
+  const handleDeleteDiesel = async (dieselId: string) => {
+    if (!user) {
+      setLocalDieselLogs((prev) => prev.filter((item) => item.id !== dieselId));
+      setSyncMessage(t.dieselDeletedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+      return;
+    }
+
+    const dieselPath = `users/${user.uid}/dieselLogs/${dieselId}`;
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'dieselLogs', dieselId));
+      setSyncMessage(t.dieselDeletedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, dieselPath);
     }
   };
 
@@ -1727,6 +2020,7 @@ export default function App() {
                     {(
                       [
                         { id: 'ledger', label: t.navTripsLedger },
+                        { id: 'diesel', label: t.navDieselHisab },
                         { id: 'mokhalpha', label: t.navMokhalphaLog },
                         { id: 'reports', label: t.navReportsExport },
                         { id: 'settings', label: t.navSettingsProfile },
@@ -1758,7 +2052,7 @@ export default function App() {
           </div>
 
           {/* Center Zone: Desktop clean 3D-accented nav links */}
-          <nav className="hidden md:flex items-center gap-3 lg:gap-5 text-sm font-semibold">
+          <nav className="hidden md:flex items-center gap-3 lg:gap-4 text-sm font-semibold">
             <button
               type="button"
               onClick={() => setActiveView('ledger')}
@@ -1772,10 +2066,22 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveView('diesel')}
+              className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                activeView === 'diesel'
+                  ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-white border-b-2 border-amber-800 shadow-[0_4px_12px_rgba(245,158,11,0.4)]'
+                  : 'text-slate-200 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Fuel className="w-3.5 h-3.5" />
+              {t.navDieselHisab}
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveView('mokhalpha')}
               className={`px-3.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'mokhalpha'
-                  ? 'bg-gradient-to-b from-amber-400 to-orange-600 text-white border-b-2 border-orange-800 shadow-[0_4px_12px_rgba(245,158,11,0.35)]'
+                  ? 'bg-gradient-to-b from-orange-400 to-rose-600 text-white border-b-2 border-rose-800 shadow-[0_4px_12px_rgba(244,63,94,0.35)]'
                   : 'text-slate-200 hover:text-white hover:bg-white/10'
               }`}
             >
@@ -1825,7 +2131,43 @@ export default function App() {
       {/* Main Content Workspace (Full-Screen Responsive + Mobile Bottom Tab Clearance) */}
       <div className="flex-1 w-full px-3 sm:px-6 pt-4 sm:py-6 pb-24 md:pb-6">
         <main className="space-y-4 sm:space-y-6 min-w-0">
-          {activeView === 'reports' ? (
+          {/* Mobile Quick View Switcher (non-sticky, 1-tap access to Diesel Hisab) */}
+          <div className="md:hidden grid grid-cols-5 gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-xs">
+            {(
+              [
+                { id: 'ledger', label: t.tabTrips, activeClass: 'bg-sky-600 text-white' },
+                { id: 'diesel', label: t.tabDiesel, activeClass: 'bg-amber-600 text-white' },
+                { id: 'mokhalpha', label: t.tabFines, activeClass: 'bg-rose-600 text-white' },
+                { id: 'reports', label: t.tabReports, activeClass: 'bg-indigo-600 text-white' },
+                { id: 'settings', label: t.tabSettings, activeClass: 'bg-emerald-600 text-white' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveView(tab.id)}
+                className={`px-1 py-2 text-[11px] font-bold rounded-lg transition-colors truncate cursor-pointer ${
+                  activeView === tab.id
+                    ? `${tab.activeClass} shadow-xs`
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {activeView === 'diesel' ? (
+            <DieselLedgerView
+              records={dieselLogs}
+              loading={loadingDieselLogs}
+              profile={profile}
+              onAddNew={handleOpenCreateDiesel}
+              onEdit={handleOpenEditDiesel}
+              onMarkFullReceived={handleMarkFullDieselReceived}
+              onDelete={handleDeleteDiesel}
+            />
+          ) : activeView === 'reports' ? (
             <ReportsView
               trips={trips}
               profile={profile}
@@ -2496,6 +2838,18 @@ export default function App() {
         profile={profile}
         onClose={() => setProfileModalOpen(false)}
         onSave={handleSaveProfile}
+      />
+
+      <DieselModal
+        isOpen={dieselModalOpen}
+        editingEntry={editingDiesel}
+        trips={trips}
+        onClose={() => {
+          setDieselModalOpen(false);
+          setEditingDiesel(null);
+        }}
+        onSave={handleSaveDiesel}
+        onReopenEntry={handleReopenDiesel}
       />
 
       {/* Native Mobile App Bottom Navigation Tab Bar */}
