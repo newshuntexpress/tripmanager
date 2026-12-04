@@ -4,6 +4,8 @@ import { isPdfDataUrl, renderPdfPageToImage } from './pdfRenderer';
 
 export interface ReportSummary {
   totalTrips: number;
+  localCount: number;
+  internationalCount: number;
   paidCount: number;
   unpaidCount: number;
   handedOverCount: number;
@@ -24,6 +26,11 @@ export function computeReportSummary(trips: TripRecord[]): ReportSummary {
       acc.totalReceived += t.amountReceived;
       acc.totalRemaining += t.remainingAmount;
       acc.totalMokhalpha += t.mokhalphaAmount;
+      if (t.tripScope === 'international') {
+        acc.internationalCount += 1;
+      } else {
+        acc.localCount += 1;
+      }
       if (t.paymentStatus === 'paid') {
         acc.paidCount += 1;
         acc.paidAmountTotal += t.tripAmount;
@@ -40,6 +47,8 @@ export function computeReportSummary(trips: TripRecord[]): ReportSummary {
     },
     {
       totalTrips: 0,
+      localCount: 0,
+      internationalCount: 0,
       paidCount: 0,
       unpaidCount: 0,
       handedOverCount: 0,
@@ -75,7 +84,7 @@ export function buildShareSummaryText(
   lines.push(
     '',
     'FINANCIAL SUMMARY (SAR)',
-    `• Total Trips: ${summary.totalTrips} (${summary.paidCount} Paid / ${summary.unpaidCount} Unpaid | DN Handed: ${summary.handedOverCount}/${summary.totalTrips})`,
+    `• Total Trips: ${summary.totalTrips} (${summary.localCount} Local / ${summary.internationalCount} International | ${summary.paidCount} Paid / ${summary.unpaidCount} Unpaid | DN Handed: ${summary.handedOverCount}/${summary.totalTrips})`,
     `• Total Trip Value: SAR ${formatSAR(summary.totalTripAmount)}`,
     `• Amount Received: SAR ${formatSAR(summary.totalReceived)}`,
     `• Remaining from Transport Dept: SAR ${formatSAR(summary.totalRemaining)}`,
@@ -87,6 +96,7 @@ export function buildShareSummaryText(
   );
 
   trips.slice(0, 40).forEach((t, idx) => {
+    const scopeTag = t.tripScope === 'international' ? 'INTL' : 'LOCAL';
     const mokhalphaNote =
       t.mokhalphaAmount > 0 || t.mokhalphaDetails
         ? ` | Mokhalpha: SAR ${formatSAR(t.mokhalphaAmount)}${t.mokhalphaDetails ? ` (${t.mokhalphaDetails})` : ''}`
@@ -96,7 +106,7 @@ export function buildShareSummaryText(
       ? `DN: ✓ Handed Over${t.handoverDate ? ` (${t.handoverDate})` : ''}`
       : 'DN: Pending';
     lines.push(
-      `${idx + 1}. [Load: ${t.date}${offloadNote}] Del#${t.deliveryNo} | ${t.tripFrom} -> ${t.tripTo} | Total: ${formatSAR(t.tripAmount)} | Recv: ${formatSAR(t.amountReceived)} | Rem: ${formatSAR(t.remainingAmount)} | ${handoverNote} | ${t.paymentStatus.toUpperCase()}${mokhalphaNote}`
+      `${idx + 1}. [${scopeTag} | Load: ${t.date}${offloadNote}] Del#${t.deliveryNo} | ${t.tripFrom} -> ${t.tripTo} | Total: ${formatSAR(t.tripAmount)} | Recv: ${formatSAR(t.amountReceived)} | Rem: ${formatSAR(t.remainingAmount)} | ${handoverNote} | ${t.paymentStatus.toUpperCase()}${mokhalphaNote}`
     );
   });
 
@@ -187,7 +197,7 @@ export async function generateReportJpegBlob(
   ctx.fillText(`DATE: ${new Date().toISOString().slice(0, 10)}`, width - padding, 68);
   ctx.fillStyle = '#34D399';
   ctx.fillText(
-    `TRIPS: ${summary.totalTrips} (${summary.paidCount} PAID / ${summary.unpaidCount} UNPAID)`,
+    `TRIPS: ${summary.totalTrips} (${summary.localCount}L / ${summary.internationalCount}I · ${summary.paidCount}P / ${summary.unpaidCount}U)`,
     width - padding,
     104
   );
@@ -315,7 +325,8 @@ export async function generateReportJpegBlob(
 
       ctx.fillStyle = '#0F172A';
       ctx.font = '500 15px "Public Sans", system-ui, sans-serif';
-      const routeText = `${trip.tripFrom} -> ${trip.tripTo}`;
+      const scopeTag = trip.tripScope === 'international' ? 'INTL' : 'LOCAL';
+      const routeText = `[${scopeTag}] ${trip.tripFrom} -> ${trip.tripTo}`;
       ctx.fillText(
         truncateText(ctx, routeText, cols[1].w),
         cols[1].x,
@@ -468,7 +479,7 @@ export async function generateReportPdfBlob(
   });
   doc.setTextColor(52, 211, 153);
   doc.text(
-    `Trips: ${summary.totalTrips} (${summary.paidCount}P / ${summary.unpaidCount}U)`,
+    `Trips: ${summary.totalTrips} (${summary.localCount}L/${summary.internationalCount}I · ${summary.paidCount}P/${summary.unpaidCount}U)`,
     pageWidth - margin,
     20,
     { align: 'right' }
@@ -605,7 +616,8 @@ export async function generateReportPdfBlob(
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.4);
-      const route = `${trip.tripFrom} -> ${trip.tripTo}`.slice(0, 28);
+      const scopeTag = trip.tripScope === 'international' ? 'INTL' : 'LOCAL';
+      const route = `[${scopeTag}] ${trip.tripFrom} -> ${trip.tripTo}`.slice(0, 32);
       doc.text(route, colX.routeMokh, trip.mokhalphaDetails ? y + 4.5 : y + 6.4);
 
       if (trip.mokhalphaDetails) {

@@ -10,7 +10,14 @@ import {
   CheckCircle2,
   ClipboardCheck,
 } from 'lucide-react';
-import { DriverProfile, StatusFilter, TripRecord, formatSAR, getTodayDateString } from '../types';
+import {
+  DriverProfile,
+  StatusFilter,
+  TripRecord,
+  TripScopeFilter,
+  formatSAR,
+  getTodayDateString,
+} from '../types';
 import {
   buildShareSummaryText,
   computeReportSummary,
@@ -37,6 +44,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [scopeFilter, setScopeFilter] = useState<TripScopeFilter>('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [includeScansInPdf, setIncludeScansInPdf] = useState(true);
@@ -54,22 +62,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const filteredTrips = useMemo(() => {
     return trips.filter((t) => {
       if (statusFilter !== 'all' && t.paymentStatus !== statusFilter) return false;
+      const itemScope = t.tripScope === 'international' ? 'international' : 'local';
+      if (scopeFilter !== 'all' && itemScope !== scopeFilter) return false;
       if (startDate && t.date < startDate) return false;
       if (endDate && t.date > endDate) return false;
       return true;
     });
-  }, [trips, statusFilter, startDate, endDate]);
+  }, [trips, statusFilter, scopeFilter, startDate, endDate]);
 
   const summary = useMemo(() => computeReportSummary(filteredTrips), [filteredTrips]);
 
   const filterLabel = useMemo(() => {
     const statusLabel =
       statusFilter === 'all' ? 'All Trips' : statusFilter === 'paid' ? 'Paid Trips' : 'Unpaid Trips';
+    const scopePrefix =
+      scopeFilter === 'local'
+        ? 'Local (KSA) · '
+        : scopeFilter === 'international'
+        ? 'International · '
+        : '';
+    const base = `${scopePrefix}${statusLabel}`;
     if (startDate || endDate) {
-      return `${statusLabel} (${startDate || 'Start'} to ${endDate || 'Present'})`;
+      return `${base} (${startDate || 'Start'} to ${endDate || 'Present'})`;
     }
-    return statusLabel;
-  }, [statusFilter, startDate, endDate]);
+    return base;
+  }, [statusFilter, scopeFilter, startDate, endDate]);
 
   const handleExportJpeg = async () => {
     setExportingJpeg(true);
@@ -244,25 +261,56 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </p>
           </div>
 
-          <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
-            {(['all', 'paid', 'unpaid'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setStatusFilter(tab)}
-                className={`px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
-                  statusFilter === tab
-                    ? tab === 'paid'
-                      ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
-                      : tab === 'unpaid'
-                      ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-sm'
-                      : 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab === 'all' ? t.allTripsTab : tab === 'paid' ? t.paidOnlyTab : t.unpaidOnlyTab}
-              </button>
-            ))}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5">
+            <div
+              role="group"
+              aria-label={t.fieldTripScope}
+              className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner"
+            >
+              {(['all', 'local', 'international'] as const).map((sc) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => setScopeFilter(sc)}
+                  className={`px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
+                    scopeFilter === sc
+                      ? sc === 'local'
+                        ? 'bg-gradient-to-b from-sky-500 to-sky-700 text-white shadow-sm'
+                        : sc === 'international'
+                        ? 'bg-gradient-to-b from-indigo-500 to-indigo-700 text-white shadow-sm'
+                        : 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {sc === 'all'
+                    ? t.scopeAll
+                    : sc === 'local'
+                    ? t.scopeLocal
+                    : t.scopeInternational}
+                </button>
+              ))}
+            </div>
+
+            <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
+              {(['all', 'paid', 'unpaid'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setStatusFilter(tab)}
+                  className={`px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
+                    statusFilter === tab
+                      ? tab === 'paid'
+                        ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
+                        : tab === 'unpaid'
+                        ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-sm'
+                        : 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab === 'all' ? t.allTripsTab : tab === 'paid' ? t.paidOnlyTab : t.unpaidOnlyTab}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -367,7 +415,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             SAR {formatSAR(summary.totalTripAmount)}
           </span>
           <span className="text-[10px] sm:text-xs font-medium text-slate-600 mt-1 sm:mt-1.5 block leading-snug break-words">
-            {summary.totalTrips} {t.tripCountWord} · {t.paidTotalWord} SAR {formatSAR(summary.paidAmountTotal)}
+            {summary.totalTrips} {t.tripCountWord} · {summary.localCount} {t.scopeLocal} · {summary.internationalCount} {t.scopeInternational}
           </span>
         </div>
         <div className="p-3 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-50 via-white to-teal-50/70 border border-emerald-200 border-b-4 border-b-emerald-500 shadow-[0_10px_22px_-8px_rgba(16,185,129,0.2)] min-w-0">
@@ -404,7 +452,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-gradient-to-r from-slate-100 via-indigo-50/40 to-emerald-50/40 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-              {t.statementPreview} · {statusFilter === 'all' ? t.allTripsTab : statusFilter === 'paid' ? t.paidOnlyTab : t.unpaidOnlyTab}
+              {t.statementPreview} · {scopeFilter === 'all' ? t.scopeAll : scopeFilter === 'local' ? t.scopeLocal : t.scopeInternational} · {statusFilter === 'all' ? t.allTripsTab : statusFilter === 'paid' ? t.paidOnlyTab : t.unpaidOnlyTab}
             </h3>
             {onToggleHandover && (
               <p className="text-[11px] text-slate-600 mt-0.5">{t.statementHandoverHint}</p>
@@ -496,6 +544,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <th className="py-3 px-4 text-start">{t.colOffLoadingDate}</th>
                   <th className="py-3 px-4 text-start">{t.colDeliveryNo}</th>
                   <th className="py-3 px-4 text-start">{t.colRoute}</th>
+                  <th className="py-3 px-4 text-start">{t.colScope}</th>
                   <th className="py-3 px-4 text-end">{t.colTripAmt}</th>
                   <th className="py-3 px-4 text-end">{t.colReceived}</th>
                   <th className="py-3 px-4 text-end">{t.colRemaining}</th>
@@ -537,6 +586,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-slate-800 whitespace-nowrap">
                       {tRow.tripFrom} → {tRow.tripTo}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap text-xs font-semibold">
+                      <span
+                        className={
+                          tRow.tripScope === 'international'
+                            ? 'text-indigo-700'
+                            : 'text-sky-700'
+                        }
+                      >
+                        {tRow.tripScope === 'international'
+                          ? t.scopeInternational
+                          : t.scopeLocal}
+                      </span>
                     </td>
                     <td className="py-3 px-4 text-end font-mono tabular-nums text-slate-900 whitespace-nowrap">
                       {formatSAR(tRow.tripAmount)}

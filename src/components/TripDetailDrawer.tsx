@@ -10,8 +10,10 @@ import {
   AlertCircle,
   Loader2,
   Check,
+  Fuel,
+  Plus,
 } from 'lucide-react';
-import { TripRecord, formatSAR } from '../types';
+import { DieselPaymentMethod, DieselRecord, TripRecord, formatSAR } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { isPdfDataUrl } from '../utils/pdfRenderer';
 import { AttachmentPreview } from './AttachmentPreview';
@@ -20,26 +22,40 @@ interface TripDetailDrawerProps {
   trip: TripRecord | null;
   scanDataUrl: string | null;
   loadingScan: boolean;
+  linkedDiesel?: DieselRecord | null;
   onClose: () => void;
   onEdit: (trip: TripRecord) => void;
   onDelete: (tripId: string) => Promise<void>;
   onRecordPayment: (trip: TripRecord, newAmountReceived: number, markPaid: boolean) => Promise<void>;
   onToggleHandover?: (trip: TripRecord, handedOver: boolean) => Promise<void>;
+  onQuickReceiveDiesel?: (entry: DieselRecord, addAmount: number, addLiters: number) => Promise<void>;
+  onMarkFullDieselSettled?: (entry: DieselRecord) => Promise<void>;
+  onReopenDiesel?: (entry: DieselRecord) => Promise<void>;
+  onAddDieselForTrip?: (trip: TripRecord) => void;
+  onEditDiesel?: (entry: DieselRecord) => void;
 }
 
 export const TripDetailDrawer: React.FC<TripDetailDrawerProps> = ({
   trip,
   scanDataUrl,
   loadingScan,
+  linkedDiesel,
   onClose,
   onEdit,
   onDelete,
   onRecordPayment,
   onToggleHandover,
+  onQuickReceiveDiesel,
+  onMarkFullDieselSettled,
+  onReopenDiesel,
+  onAddDieselForTrip,
+  onEditDiesel,
 }) => {
   const { t } = useLanguage();
   const [paymentInput, setPaymentInput] = useState('');
   const [updatingPayment, setUpdatingPayment] = useState(false);
+  const [dieselAddInput, setDieselAddInput] = useState('');
+  const [updatingDiesel, setUpdatingDiesel] = useState(false);
   const [updatingHandover, setUpdatingHandover] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -47,11 +63,25 @@ export const TripDetailDrawer: React.FC<TripDetailDrawerProps> = ({
   useEffect(() => {
     if (trip) {
       setPaymentInput(String(trip.amountReceived));
+      setDieselAddInput('');
       setConfirmDelete(false);
     }
   }, [trip]);
 
   if (!trip) return null;
+
+  const dieselMethodText = (m: DieselPaymentMethod) => {
+    switch (m) {
+      case 'company_pump':
+        return t.dieselMethodCompanyPump;
+      case 'cash':
+        return t.dieselMethodCash;
+      case 'card':
+        return t.dieselMethodCard;
+      case 'pocket':
+        return t.dieselMethodPocket;
+    }
+  };
 
   const isPdf = isPdfDataUrl(scanDataUrl);
 
@@ -103,7 +133,7 @@ export const TripDetailDrawer: React.FC<TripDetailDrawerProps> = ({
         <div className="flex items-start justify-between gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
           <div className="min-w-0">
             <p className="text-[11px] sm:text-xs text-slate-500 font-mono truncate">
-              #{trip.deliveryNo} · {t.colDate}: {trip.date}
+              #{trip.deliveryNo} · {trip.tripScope === 'international' ? t.scopeInternational : t.scopeLocal} · {t.colDate}: {trip.date}
               {trip.offLoadingDate ? ` · ${t.colOffLoadingDate}: ${trip.offLoadingDate}` : ''}
             </p>
             <h2 className="text-base sm:text-lg font-semibold text-slate-900 flex items-center gap-1.5 sm:gap-2 mt-0.5 flex-wrap">
@@ -288,6 +318,183 @@ export const TripDetailDrawer: React.FC<TripDetailDrawerProps> = ({
               </div>
             ) : (
               <p className="text-sm text-slate-600">{t.paidLockNote}</p>
+            )}
+          </div>
+
+          {/* Linked Diesel Account & Status */}
+          <div className="border border-amber-200 bg-amber-50/40 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Fuel className="w-4 h-4 text-amber-600 shrink-0" />
+                <h3 className="text-sm font-semibold text-slate-900 truncate">
+                  {t.drawerDieselHeading}
+                </h3>
+              </div>
+              {linkedDiesel ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                      linkedDiesel.status === 'settled'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-amber-50 border-amber-300 text-amber-800'
+                    }`}
+                  >
+                    {linkedDiesel.status === 'settled'
+                      ? t.dieselStatusSettled
+                      : t.dieselStatusPending}
+                  </span>
+                  {onEditDiesel && (
+                    <button
+                      type="button"
+                      onClick={() => onEditDiesel(linkedDiesel)}
+                      className="text-xs font-semibold text-slate-700 hover:text-slate-950 underline cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <span className="text-xs font-medium text-slate-500">{t.dieselNotAdded}</span>
+              )}
+            </div>
+
+            {linkedDiesel ? (
+              <>
+                <div className="grid grid-cols-3 gap-2.5 p-2.5 bg-white border border-amber-200/80 rounded-lg text-xs">
+                  <div className="min-w-0">
+                    <span className="text-[11px] text-slate-500 block truncate">{t.dieselColTotal}</span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-900 block truncate">
+                      SAR {formatSAR(linkedDiesel.totalAmount)}
+                    </span>
+                    {linkedDiesel.totalLiters > 0 && (
+                      <span className="text-[10px] font-mono text-slate-500">
+                        {linkedDiesel.totalLiters.toFixed(1)} L
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] text-slate-500 block truncate">{t.dieselColReceived}</span>
+                    <span className="font-mono font-semibold tabular-nums text-emerald-700 block truncate">
+                      SAR {formatSAR(linkedDiesel.receivedAmount)}
+                    </span>
+                    {linkedDiesel.receivedLiters > 0 && (
+                      <span className="text-[10px] font-mono text-emerald-700">
+                        {linkedDiesel.receivedLiters.toFixed(1)} L
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] text-slate-500 block truncate">{t.dieselColRemaining}</span>
+                    <span
+                      className={`font-mono font-bold tabular-nums block truncate ${
+                        linkedDiesel.remainingAmount > 0 ? 'text-amber-700' : 'text-slate-500'
+                      }`}
+                    >
+                      SAR {formatSAR(linkedDiesel.remainingAmount)}
+                    </span>
+                    {linkedDiesel.remainingLiters > 0 && (
+                      <span className="text-[10px] font-mono text-amber-700">
+                        {linkedDiesel.remainingLiters.toFixed(1)} L
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600 truncate">
+                  {linkedDiesel.stationOrRoute} · {dieselMethodText(linkedDiesel.paymentMethod)} ·{' '}
+                  {linkedDiesel.entrySource === 'auto' || linkedDiesel.id.startsWith('auto_')
+                    ? t.dieselSourceAutoTag
+                    : t.dieselSourceManualTag}
+                </p>
+
+                {linkedDiesel.status === 'pending' ? (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    {onQuickReceiveDiesel && (
+                      <div className="flex flex-1 gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={dieselAddInput}
+                          onChange={(e) => setDieselAddInput(e.target.value)}
+                          placeholder="+ SAR received"
+                          className="w-full px-3 py-1.5 text-xs font-mono tabular-nums bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600/20"
+                        />
+                        <button
+                          type="button"
+                          disabled={updatingDiesel || !(Number(dieselAddInput) > 0)}
+                          onClick={async () => {
+                            const amt = Number(dieselAddInput) || 0;
+                            if (amt <= 0) return;
+                            setUpdatingDiesel(true);
+                            try {
+                              await onQuickReceiveDiesel(linkedDiesel, amt, 0);
+                              setDieselAddInput('');
+                            } finally {
+                              setUpdatingDiesel(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                        >
+                          {t.dieselQuickReceiveBtn}
+                        </button>
+                      </div>
+                    )}
+                    {onMarkFullDieselSettled && (
+                      <button
+                        type="button"
+                        disabled={updatingDiesel}
+                        onClick={async () => {
+                          setUpdatingDiesel(true);
+                          try {
+                            await onMarkFullDieselSettled(linkedDiesel);
+                          } finally {
+                            setUpdatingDiesel(false);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {t.settleDieselQuickBtn}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  onReopenDiesel && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={updatingDiesel}
+                        onClick={async () => {
+                          setUpdatingDiesel(true);
+                          try {
+                            await onReopenDiesel(linkedDiesel);
+                          } finally {
+                            setUpdatingDiesel(false);
+                          }
+                        }}
+                        className="text-xs font-semibold text-amber-800 hover:underline cursor-pointer"
+                      >
+                        {t.dieselReopenBtn}
+                      </button>
+                    </div>
+                  )
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <p className="text-xs text-slate-600">{t.drawerNoDieselDesc}</p>
+                {onAddDieselForTrip && (
+                  <button
+                    type="button"
+                    onClick={() => onAddDieselForTrip(trip)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t.addDieselForTripBtn}
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

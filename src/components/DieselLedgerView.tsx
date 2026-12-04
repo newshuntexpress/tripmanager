@@ -9,15 +9,20 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Share2,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import {
+  DieselAutoSettings,
   DieselFilter,
   DieselPaymentMethod,
   DieselRecord,
+  DieselSourceFilter,
   DriverProfile,
+  VALIDATION_BOUNDS,
   formatSAR,
 } from '../types';
 import {
@@ -33,6 +38,11 @@ interface DieselLedgerViewProps {
   records: DieselRecord[];
   loading: boolean;
   profile: DriverProfile;
+  tripCount: number;
+  autoSettings: DieselAutoSettings;
+  onUpdateAutoSettings: (next: DieselAutoSettings) => void;
+  onSyncTripsToDiesel: () => Promise<number>;
+  onQuickReceive: (entry: DieselRecord, addAmount: number, addLiters: number) => Promise<void>;
   onAddNew: () => void;
   onEdit: (entry: DieselRecord) => void;
   onMarkFullReceived: (entry: DieselRecord) => Promise<void>;
@@ -43,6 +53,11 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
   records,
   loading,
   profile,
+  tripCount,
+  autoSettings,
+  onUpdateAutoSettings,
+  onSyncTripsToDiesel,
+  onQuickReceive,
   onAddNew,
   onEdit,
   onMarkFullReceived,
@@ -50,16 +65,38 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const [filter, setFilter] = useState<DieselFilter>('all');
+  const [sourceFilter, setSourceFilter] = useState<DieselSourceFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'jpeg' | 'pdf' | 'share' | null>(null);
   const [feedback, setFeedback] = useState('');
 
+  const [showAutoRules, setShowAutoRules] = useState(false);
+  const [syncingTrips, setSyncingTrips] = useState(false);
+
+  // Inline quick receive state per entry
+  const [quickReceiveId, setQuickReceiveId] = useState<string | null>(null);
+  const [quickAmount, setQuickAmount] = useState('');
+  const [quickLiters, setQuickLiters] = useState('');
+
+  const sourceCounts = useMemo(() => {
+    let auto = 0;
+    let manual = 0;
+    records.forEach((r) => {
+      if (r.entrySource === 'auto' || r.id.startsWith('auto_')) auto += 1;
+      else manual += 1;
+    });
+    return { all: records.length, auto, manual };
+  }, [records]);
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((r) => {
       if (filter !== 'all' && r.status !== filter) return false;
+      const isAuto = r.entrySource === 'auto' || r.id.startsWith('auto_');
+      if (sourceFilter === 'auto' && !isAuto) return false;
+      if (sourceFilter === 'manual' && isAuto) return false;
       if (!q) return true;
       return (
         r.stationOrRoute.toLowerCase().includes(q) ||
@@ -68,7 +105,7 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
         r.date.includes(q)
       );
     });
-  }, [records, filter, searchQuery]);
+  }, [records, filter, sourceFilter, searchQuery]);
 
   const summary = useMemo(() => computeDieselSummary(filteredRecords), [filteredRecords]);
 
@@ -141,6 +178,32 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
     }
   };
 
+  const handleOpenInlineReceive = (entry: DieselRecord) => {
+    if (quickReceiveId === entry.id) {
+      setQuickReceiveId(null);
+      return;
+    }
+    setQuickReceiveId(entry.id);
+    setQuickAmount(entry.remainingAmount > 0 ? String(entry.remainingAmount) : '');
+    setQuickLiters(entry.remainingLiters > 0 ? String(entry.remainingLiters) : '');
+  };
+
+  const handleApplyInlineReceive = async (entry: DieselRecord) => {
+    const addAmt = Math.max(0, Number(quickAmount) || 0);
+    const addLit = Math.max(0, Number(quickLiters) || 0);
+    if (addAmt <= 0 && addLit <= 0) return;
+
+    setBusyId(entry.id);
+    try {
+      await onQuickReceive(entry, addAmt, addLit);
+      setQuickReceiveId(null);
+      setQuickAmount('');
+      setQuickLiters('');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleConfirmDelete = async (id: string) => {
     setBusyId(id);
     try {
@@ -148,6 +211,22 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
       setConfirmDeleteId(null);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSyncAllTrips = async () => {
+    setSyncingTrips(true);
+    setFeedback('');
+    try {
+      const count = await onSyncTripsToDiesel();
+      setFeedback(
+        count > 0
+          ? `Synced ${count} trip(s) to Diesel Ledger.`
+          : 'All trips are already up to date in Diesel Ledger.'
+      );
+      setTimeout(() => setFeedback(''), 4000);
+    } finally {
+      setSyncingTrips(false);
     }
   };
 
@@ -171,7 +250,17 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-b from-amber-500 to-amber-700 border-b-4 border-b-amber-900 rounded-xl shadow-md hover:brightness-105 active:translate-y-0.5 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" />
-            <span>{t.addDieselBtn}</span>
+            <span>{t.addManualDieselBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={syncingTrips}
+            onClick={() => void handleSyncAllTrips()}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 border-b-2 border-b-emerald-500 rounded-xl shadow-xs hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-emerald-700 ${syncingTrips ? 'animate-spin' : ''}`} />
+            <span>{syncingTrips ? t.dieselSyncingBtn : t.dieselSyncTripsBtn}</span>
           </button>
 
           <button
@@ -198,7 +287,7 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-300 border-b-2 border-b-emerald-500 rounded-xl shadow-xs hover:bg-emerald-100"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 border-b-2 border-b-emerald-500 rounded-xl shadow-xs hover:bg-emerald-50"
           >
             <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
             <span>{t.dieselWhatsAppBtn}</span>
@@ -219,6 +308,160 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
       {feedback && (
         <p className="text-xs font-semibold text-emerald-700">{feedback}</p>
       )}
+
+      {/* Auto-Update Engine Bar (Auto-Sync Rules + Manual Compatibility) */}
+      <section
+        aria-label={t.dieselAutoUpdateTitle}
+        className="bg-white border border-slate-200 border-b-4 border-b-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs sm:text-sm font-bold text-slate-900">
+                {t.dieselAutoUpdateTitle}
+              </span>
+              <span className="text-[11px] font-mono text-slate-500">
+                · {autoSettings.enabled ? 'ON' : 'OFF'} · Local SAR {autoSettings.localDefaultAmount} · Intl SAR {autoSettings.internationalDefaultAmount}
+                {tripCount > 0 ? ` · ${tripCount} ${t.tripCountWord}` : ''}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+              {t.dieselAutoUpdateDesc}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoSettings.enabled}
+                onChange={(e) =>
+                  onUpdateAutoSettings({ ...autoSettings, enabled: e.target.checked })
+                }
+                className="w-4 h-4 accent-emerald-700 cursor-pointer"
+              />
+              <span className="text-xs font-bold text-slate-800 whitespace-nowrap">
+                {t.dieselAutoEnabledLabel}
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setShowAutoRules((prev) => !prev)}
+              aria-expanded={showAutoRules}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{showAutoRules ? 'Hide Rules' : 'Rates'}</span>
+            </button>
+          </div>
+        </div>
+
+        {showAutoRules && (
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {t.dieselAutoLocalSar}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={VALIDATION_BOUNDS.maxCurrencyAmount}
+                step="10"
+                value={autoSettings.localDefaultAmount}
+                onChange={(e) =>
+                  onUpdateAutoSettings({
+                    ...autoSettings,
+                    localDefaultAmount: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {t.dieselAutoLocalLiters}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={VALIDATION_BOUNDS.maxLiters}
+                step="10"
+                value={autoSettings.localDefaultLiters}
+                onChange={(e) =>
+                  onUpdateAutoSettings({
+                    ...autoSettings,
+                    localDefaultLiters: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {t.dieselAutoIntlSar}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={VALIDATION_BOUNDS.maxCurrencyAmount}
+                step="10"
+                value={autoSettings.internationalDefaultAmount}
+                onChange={(e) =>
+                  onUpdateAutoSettings({
+                    ...autoSettings,
+                    internationalDefaultAmount: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {t.dieselAutoIntlLiters}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={VALIDATION_BOUNDS.maxLiters}
+                step="10"
+                value={autoSettings.internationalDefaultLiters}
+                onChange={(e) =>
+                  onUpdateAutoSettings({
+                    ...autoSettings,
+                    internationalDefaultLiters: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {t.dieselAutoDefaultMode}
+              </label>
+              <select
+                value={autoSettings.defaultMethod}
+                onChange={(e) =>
+                  onUpdateAutoSettings({
+                    ...autoSettings,
+                    defaultMethod: e.target.value as DieselPaymentMethod,
+                  })
+                }
+                className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg"
+              >
+                <option value="company_pump">{t.dieselMethodCompanyPump}</option>
+                <option value="card">{t.dieselMethodCard}</option>
+                <option value="cash">{t.dieselMethodCash}</option>
+                <option value="pocket">{t.dieselMethodPocket}</option>
+              </select>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 4-Card Diesel KPI Strip */}
       <section aria-label="Diesel summary" className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
@@ -271,9 +514,9 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
         </div>
       </section>
 
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-        <div className="relative flex-1 sm:max-w-md">
+      {/* Search, Source Filter (All/Auto/Manual) & Status Filter */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="relative flex-1 lg:max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
@@ -285,29 +528,60 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
           />
         </div>
 
-        <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
-          {(['all', 'pending', 'settled'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`px-2.5 sm:px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
-                filter === tab
-                  ? tab === 'settled'
-                    ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
-                    : tab === 'pending'
-                    ? 'bg-gradient-to-b from-amber-500 to-amber-700 text-white shadow-sm'
-                    : 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab === 'all'
-                ? t.dieselFilterAll
-                : tab === 'pending'
-                ? t.dieselFilterPending
-                : t.dieselFilterSettled}
-            </button>
-          ))}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5">
+          {/* Auto vs Manual Entry Source Segmented Control */}
+          <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
+            {(
+              [
+                { id: 'all', label: `${t.dieselSourceAll} (${sourceCounts.all})` },
+                { id: 'auto', label: `${t.dieselSourceAuto} (${sourceCounts.auto})` },
+                { id: 'manual', label: `${t.dieselSourceManual} (${sourceCounts.manual})` },
+              ] as const
+            ).map((src) => (
+              <button
+                key={src.id}
+                type="button"
+                onClick={() => setSourceFilter(src.id)}
+                className={`px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
+                  sourceFilter === src.id
+                    ? src.id === 'auto'
+                      ? 'bg-gradient-to-b from-sky-500 to-sky-700 text-white shadow-sm'
+                      : src.id === 'manual'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {src.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Pending vs Settled Segmented Control */}
+          <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
+            {(['all', 'pending', 'settled'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`px-2.5 sm:px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
+                  filter === tab
+                    ? tab === 'settled'
+                      ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
+                      : tab === 'pending'
+                      ? 'bg-gradient-to-b from-amber-500 to-amber-700 text-white shadow-sm'
+                      : 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab === 'all'
+                  ? t.dieselFilterAll
+                  : tab === 'pending'
+                  ? t.dieselFilterPending
+                  : t.dieselFilterSettled}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -332,14 +606,27 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
                 {records.length === 0 ? t.dieselEmptyHint : t.dieselNoMatchHint}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onAddNew}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t.addDieselBtn}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={onAddNew}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t.addManualDieselBtn}</span>
+              </button>
+              {tripCount > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingTrips}
+                  onClick={() => void handleSyncAllTrips()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 rounded-xl cursor-pointer"
+                >
+                  <RefreshCw className={`w-4 h-4 ${syncingTrips ? 'animate-spin' : ''}`} />
+                  <span>{t.dieselSyncTripsBtn}</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -364,108 +651,168 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
                   {filteredRecords.map((row) => {
                     const isBusy = busyId === row.id;
                     const isConfirming = confirmDeleteId === row.id;
+                    const isAuto = row.entrySource === 'auto' || row.id.startsWith('auto_');
+                    const isInlineReceiving = quickReceiveId === row.id;
                     return (
-                      <tr
-                        key={row.id}
-                        onClick={() => onEdit(row)}
-                        className="hover:bg-amber-50/40 transition-colors cursor-pointer"
-                      >
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
-                          {row.date}
-                        </td>
-                        <td className="py-3.5 px-4 max-w-[230px]">
-                          <p className="font-semibold text-slate-900 truncate">{row.stationOrRoute}</p>
-                          {row.notes && (
-                            <p className="text-[11px] text-slate-500 truncate">{row.notes}</p>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
-                          {row.deliveryNo ? `#${row.deliveryNo}` : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                          {methodLabel(row.paymentMethod)}
-                        </td>
-                        <td className="py-3.5 px-4 text-end font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                          {formatSAR(row.totalAmount)}
-                        </td>
-                        <td className="py-3.5 px-4 text-end font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap">
-                          {formatSAR(row.receivedAmount)}
-                        </td>
-                        <td
-                          className={`py-3.5 px-4 text-end font-mono tabular-nums font-bold whitespace-nowrap ${
-                            row.remainingAmount > 0 ? 'text-amber-700' : 'text-slate-400'
-                          }`}
+                      <React.Fragment key={row.id}>
+                        <tr
+                          onClick={() => onEdit(row)}
+                          className="hover:bg-amber-50/40 transition-colors cursor-pointer"
                         >
-                          {formatSAR(row.remainingAmount)}
-                        </td>
-                        <td className="py-3.5 px-4 text-end font-mono tabular-nums text-xs text-sky-700 whitespace-nowrap">
-                          {row.totalLiters > 0 || row.receivedLiters > 0
-                            ? `${row.receivedLiters.toFixed(1)} / ${row.totalLiters.toFixed(1)} ${t.dieselLitersShort}`
-                            : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
-                              row.status === 'settled'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                : 'bg-amber-50 border-amber-300 text-amber-800'
+                          <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
+                            {row.date}
+                          </td>
+                          <td className="py-3.5 px-4 max-w-[240px]">
+                            <p className="font-semibold text-slate-900 truncate">{row.stationOrRoute}</p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              <span className={isAuto ? 'text-sky-700 font-semibold' : 'text-slate-600 font-medium'}>
+                                {isAuto ? t.dieselSourceAutoTag : t.dieselSourceManualTag}
+                              </span>
+                              {row.notes ? ` · ${row.notes}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
+                            {row.deliveryNo ? `#${row.deliveryNo}` : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
+                            {methodLabel(row.paymentMethod)}
+                          </td>
+                          <td className="py-3.5 px-4 text-end font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                            {formatSAR(row.totalAmount)}
+                          </td>
+                          <td className="py-3.5 px-4 text-end font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap">
+                            {formatSAR(row.receivedAmount)}
+                          </td>
+                          <td
+                            className={`py-3.5 px-4 text-end font-mono tabular-nums font-bold whitespace-nowrap ${
+                              row.remainingAmount > 0 ? 'text-amber-700' : 'text-slate-400'
                             }`}
                           >
-                            {row.status === 'settled' ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Clock className="w-3.5 h-3.5 text-amber-600" />
-                            )}
-                            {row.status === 'settled' ? t.dieselStatusSettled : t.dieselStatusPending}
-                          </span>
-                        </td>
-                        <td
-                          className="py-3.5 px-4 text-end whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center gap-1.5">
-                            {row.status === 'pending' && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleQuickSettle(row)}
-                                className="px-2.5 py-1 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
-                              >
-                                {t.dieselMarkFullBtn}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onEdit(row)}
-                              title={t.dieselReceiveMoreBtn}
-                              aria-label={t.dieselReceiveMoreBtn}
-                              className="p-1.5 text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 cursor-pointer"
+                            {formatSAR(row.remainingAmount)}
+                          </td>
+                          <td className="py-3.5 px-4 text-end font-mono tabular-nums text-xs text-sky-700 whitespace-nowrap">
+                            {row.totalLiters > 0 || row.receivedLiters > 0
+                              ? `${row.receivedLiters.toFixed(1)} / ${row.totalLiters.toFixed(1)} ${t.dieselLitersShort}`
+                              : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                                row.status === 'settled'
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  : 'bg-amber-50 border-amber-300 text-amber-800'
+                              }`}
                             >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            {isConfirming ? (
+                              {row.status === 'settled' ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                              )}
+                              {row.status === 'settled' ? t.dieselStatusSettled : t.dieselStatusPending}
+                            </span>
+                          </td>
+                          <td
+                            className="py-3.5 px-4 text-end whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1.5">
+                              {row.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleOpenInlineReceive(row)}
+                                    className="px-2 py-1 text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 disabled:opacity-60 cursor-pointer"
+                                  >
+                                    {t.dieselQuickReceiveBtn}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleQuickSettle(row)}
+                                    className="px-2.5 py-1 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+                                  >
+                                    {t.dieselMarkFullBtn}
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleConfirmDelete(row.id)}
-                                className="px-2 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+                                onClick={() => onEdit(row)}
+                                title={t.dieselReceiveMoreBtn}
+                                aria-label={t.dieselReceiveMoreBtn}
+                                className="p-1.5 text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 cursor-pointer"
                               >
-                                {t.confirmDeleteBtn}
+                                <Pencil className="w-3.5 h-3.5" />
                               </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(row.id)}
-                                title={t.deleteBtn}
-                                aria-label={t.deleteBtn}
-                                className="p-1.5 text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
+                              {isConfirming ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleConfirmDelete(row.id)}
+                                  className="px-2 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+                                >
+                                  {t.confirmDeleteBtn}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(row.id)}
+                                  title={t.deleteBtn}
+                                  aria-label={t.deleteBtn}
+                                  className="p-1.5 text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {isInlineReceiving && (
+                          <tr className="bg-amber-50/70">
+                            <td colSpan={10} className="px-4 py-2.5">
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <span className="text-xs font-bold text-amber-950 me-auto">
+                                  {t.dieselAddPartialLabel} · #{row.deliveryNo || row.stationOrRoute}
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  placeholder={t.dieselQuickAddAmount}
+                                  value={quickAmount}
+                                  onChange={(e) => setQuickAmount(e.target.value)}
+                                  className="w-40 px-2.5 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  placeholder={t.dieselQuickAddLiters}
+                                  value={quickLiters}
+                                  onChange={(e) => setQuickLiters(e.target.value)}
+                                  className="w-36 px-2.5 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleApplyInlineReceive(row)}
+                                  className="px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg cursor-pointer"
+                                >
+                                  {t.dieselApplyReceiveBtn}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickReceiveId(null)}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                  {t.btnCancel}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
@@ -477,6 +824,8 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
               {filteredRecords.map((row) => {
                 const isBusy = busyId === row.id;
                 const isConfirming = confirmDeleteId === row.id;
+                const isAuto = row.entrySource === 'auto' || row.id.startsWith('auto_');
+                const isInlineReceiving = quickReceiveId === row.id;
                 return (
                   <div
                     key={row.id}
@@ -484,7 +833,11 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
                     className="p-3 bg-white border border-slate-200 border-b-4 border-b-slate-300 rounded-2xl shadow-xs space-y-2.5 cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono text-slate-600">
+                      <span className="text-[11px] font-mono text-slate-600 truncate">
+                        <strong className={isAuto ? 'text-sky-700' : 'text-slate-800'}>
+                          {isAuto ? t.dieselSourceAutoTag : t.dieselSourceManualTag}
+                        </strong>
+                        {' · '}
                         {row.date}
                         {row.deliveryNo ? ` · #${row.deliveryNo}` : ''} · {methodLabel(row.paymentMethod)}
                       </span>
@@ -532,24 +885,79 @@ export const DieselLedgerView: React.FC<DieselLedgerViewProps> = ({
                       </p>
                     )}
 
+                    {isInlineReceiving && (
+                      <div
+                        className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder={t.dieselQuickAddAmount}
+                            value={quickAmount}
+                            onChange={(e) => setQuickAmount(e.target.value)}
+                            className="px-2.5 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            placeholder={t.dieselQuickAddLiters}
+                            value={quickLiters}
+                            onChange={(e) => setQuickLiters(e.target.value)}
+                            className="px-2.5 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setQuickReceiveId(null)}
+                            className="px-2.5 py-1 text-xs font-semibold text-slate-600"
+                          >
+                            {t.btnCancel}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleApplyInlineReceive(row)}
+                            className="px-3 py-1 text-xs font-bold text-white bg-amber-600 rounded-lg"
+                          >
+                            {t.dieselApplyReceiveBtn}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div
-                      className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100"
+                      className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {row.status === 'pending' && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleQuickSettle(row)}
-                          className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer"
-                        >
-                          {t.dieselMarkFullBtn}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleOpenInlineReceive(row)}
+                            className="px-2.5 py-1.5 text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg cursor-pointer"
+                          >
+                            {t.dieselQuickReceiveBtn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleQuickSettle(row)}
+                            className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer"
+                          >
+                            {t.dieselMarkFullBtn}
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
                         onClick={() => onEdit(row)}
-                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+                        className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
                       >
                         {t.dieselReceiveMoreBtn}
                       </button>

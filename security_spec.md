@@ -14,7 +14,7 @@
 5. **Global Website Control Isolation**:
    - `/siteConfig/global` and `/sitePages/{pageId}` allow single-document `get` (strictly keyed to `'global'` or valid page IDs) so public branding, maintenance notices, and CMS page content load for visitors, while all `create`, `update`, and `delete` operations require `isAdmin()` plus schema validation.
 6. **Volumetric Limits**:
-   - Every string field has strict `.size()` bounds; arrays (`hiddenFooterPages`) are bounded (`<= 6`) and allowlisted via `.hasOnly(...)`; all document IDs match `^[a-zA-Z0-9_\-]+$` and `<= 128` chars.
+   - Every string field has strict `.size()` bounds; enum fields (`tripScope`, `paymentStatus`, `paymentMethod`, `status`) are strictly allowlisted; arrays (`hiddenFooterPages`) are bounded (`<= 6`) and allowlisted via `.hasOnly(...)`; all document IDs match `^[a-zA-Z0-9_\-]+$` and `<= 128` chars.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Trip Create**: `request.auth == null` creating `/users/userA/trips/trip1` -> `PERMISSION_DENIED`.

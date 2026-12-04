@@ -15,7 +15,6 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowRight,
   BarChart3,
   Camera,
@@ -35,6 +34,7 @@ import {
   MoreVertical,
   Paperclip,
   Pencil,
+  Plus,
   ScanFace,
   Search,
   Settings,
@@ -54,16 +54,20 @@ import {
 } from './firebase';
 import {
   ActiveView,
+  DieselAutoSettings,
   DieselFormValues,
   DieselPaymentMethod,
   DieselRecord,
+  DieselStatus,
   DriverProfile,
   InfoPageKey,
+  LedgerFilter,
   SiteConfig,
   SitePageContent,
-  StatusFilter,
   TripFormValues,
   TripRecord,
+  TripScope,
+  TripScopeFilter,
   VALIDATION_BOUNDS,
   formatSAR,
   getTodayDateString,
@@ -76,6 +80,7 @@ import {
   generateReportPdfBlob,
   triggerBlobDownload,
 } from './utils/reportExporter';
+import { computeDieselSummary } from './utils/dieselExporter';
 import { DocumentScannerModal } from './components/DocumentScannerModal';
 import { TripDetailDrawer } from './components/TripDetailDrawer';
 import { ReportsView } from './components/ReportsView';
@@ -97,6 +102,7 @@ import {
   DEFAULT_SITE_CONFIG,
   isVerifiedBootstrappedEmail,
   normalizeSiteConfig,
+  sanitizeSitePagePayload,
 } from './utils/siteConfig';
 import {
   authenticateBiometricPasskey,
@@ -163,6 +169,43 @@ function createFreshProfile(uid = 'guest', displayName = 'New Driver'): DriverPr
   };
 }
 
+const DEFAULT_DIESEL_AUTO_SETTINGS: DieselAutoSettings = {
+  enabled: true,
+  localDefaultAmount: 350,
+  localDefaultLiters: 550,
+  internationalDefaultAmount: 700,
+  internationalDefaultLiters: 1100,
+  defaultMethod: 'company_pump',
+};
+
+function loadDieselAutoSettings(uid?: string | null): DieselAutoSettings {
+  if (typeof window === 'undefined') return DEFAULT_DIESEL_AUTO_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(`mfm_diesel_auto_${uid || 'guest'}`);
+    if (!raw) return DEFAULT_DIESEL_AUTO_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<DieselAutoSettings>;
+    const validMethods: DieselPaymentMethod[] = ['company_pump', 'cash', 'card', 'pocket'];
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      localDefaultAmount: Math.max(0, Number(parsed.localDefaultAmount ?? 350) || 0),
+      localDefaultLiters: Math.max(0, Number(parsed.localDefaultLiters ?? 550) || 0),
+      internationalDefaultAmount: Math.max(
+        0,
+        Number(parsed.internationalDefaultAmount ?? 700) || 0
+      ),
+      internationalDefaultLiters: Math.max(
+        0,
+        Number(parsed.internationalDefaultLiters ?? 1100) || 0
+      ),
+      defaultMethod: validMethods.includes(parsed.defaultMethod as DieselPaymentMethod)
+        ? (parsed.defaultMethod as DieselPaymentMethod)
+        : 'company_pump',
+    };
+  } catch {
+    return DEFAULT_DIESEL_AUTO_SETTINGS;
+  }
+}
+
 export default function App() {
   const { t } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
@@ -180,6 +223,10 @@ export default function App() {
   const [loadingDieselLogs, setLoadingDieselLogs] = useState(true);
   const [dieselModalOpen, setDieselModalOpen] = useState(false);
   const [editingDiesel, setEditingDiesel] = useState<DieselRecord | null>(null);
+  const [prefillDieselTrip, setPrefillDieselTrip] = useState<TripRecord | null>(null);
+  const [dieselAutoSettings, setDieselAutoSettings] = useState<DieselAutoSettings>(() =>
+    loadDieselAutoSettings('guest')
+  );
 
   const [profile, setProfile] = useState<DriverProfile>(() => createFreshProfile());
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
@@ -202,12 +249,28 @@ export default function App() {
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
   const [adminTargetTab, setAdminTargetTab] = useState<'overview' | 'pages'>('overview');
   const [adminTargetCmsPage, setAdminTargetCmsPage] = useState<InfoPageKey>('about');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<LedgerFilter>('all');
+  const [scopeFilter, setScopeFilter] = useState<TripScopeFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [editingFleetTitle, setEditingFleetTitle] = useState(false);
   const [fleetTitleDraft, setFleetTitleDraft] = useState('');
+  const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<string | null>(null);
+
+  const [siteQuickEditOpen, setSiteQuickEditOpen] = useState(false);
+  const [siteQuickSaving, setSiteQuickSaving] = useState(false);
+  const [siteQuickBrand, setSiteQuickBrand] = useState(DEFAULT_SITE_CONFIG.appBrand);
+  const [siteQuickSubtitle, setSiteQuickSubtitle] = useState(DEFAULT_SITE_CONFIG.appSubtitle);
+  const [siteQuickSupportEmail, setSiteQuickSupportEmail] = useState(DEFAULT_SITE_CONFIG.supportEmail);
+  const [siteQuickAnnouncementEnabled, setSiteQuickAnnouncementEnabled] = useState(false);
+  const [siteQuickAnnouncementText, setSiteQuickAnnouncementText] = useState('');
+  const [siteQuickCopyrightPrefix, setSiteQuickCopyrightPrefix] = useState(
+    DEFAULT_SITE_CONFIG.footerCopyrightPrefix
+  );
+  const [siteQuickDomainLabel, setSiteQuickDomainLabel] = useState(
+    DEFAULT_SITE_CONFIG.footerDomainLabel
+  );
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<TripRecord | null>(null);
@@ -364,6 +427,7 @@ export default function App() {
       setEditingScanUrl(null);
       setScannerOpen(false);
       setEditingDiesel(null);
+      setPrefillDieselTrip(null);
       setDieselModalOpen(false);
       setProfileModalOpen(false);
       setSearchQuery('');
@@ -431,6 +495,7 @@ export default function App() {
               deliveryNo: String(data.deliveryNo ?? ''),
               tripFrom: String(data.tripFrom ?? ''),
               tripTo: String(data.tripTo ?? ''),
+              tripScope: (data.tripScope === 'international' ? 'international' : 'local') as TripScope,
               tripAmount: Number(data.tripAmount ?? 0),
               amountReceived: Number(data.amountReceived ?? 0),
               remainingAmount: Number(data.remainingAmount ?? 0),
@@ -554,6 +619,10 @@ export default function App() {
               odometerKm: Number(data.odometerKm ?? 0),
               status: (data.status === 'settled' ? 'settled' : 'pending') as 'pending' | 'settled',
               notes: String(data.notes ?? ''),
+              entrySource: (data.entrySource === 'auto' || docSnap.id.startsWith('auto_')
+                ? 'auto'
+                : 'manual') as 'auto' | 'manual',
+              linkedTripId: String(data.linkedTripId ?? ''),
             };
           })
           .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
@@ -575,6 +644,24 @@ export default function App() {
       unsubDiesel();
     };
   }, [authReady, user]);
+
+  useEffect(() => {
+    setDieselAutoSettings(loadDieselAutoSettings(user?.uid));
+  }, [user?.uid]);
+
+  const handleUpdateDieselAutoSettings = (next: DieselAutoSettings) => {
+    setDieselAutoSettings(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `mfm_diesel_auto_${user?.uid || 'guest'}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage quota issues
+      }
+    }
+  };
 
   const trips = user ? cloudTrips : localTrips;
   const dieselLogs = user ? cloudDieselLogs : localDieselLogs;
@@ -680,6 +767,7 @@ export default function App() {
     setLocalTrips([]);
     setLocalDieselLogs([]);
     setEditingDiesel(null);
+    setPrefillDieselTrip(null);
     setDieselModalOpen(false);
     setProfile(createFreshProfile());
     await signOut(auth);
@@ -902,6 +990,83 @@ export default function App() {
     const remainingAmount = Math.max(0, Number((values.tripAmount - values.amountReceived).toFixed(2)));
     const hasScan = Boolean(values.scanDataUrl);
 
+    const shouldSyncDiesel = values.autoSyncDiesel ?? dieselAutoSettings.enabled;
+    const defaultDieselAmt =
+      values.tripScope === 'international'
+        ? dieselAutoSettings.internationalDefaultAmount
+        : dieselAutoSettings.localDefaultAmount;
+    const defaultDieselLit =
+      values.tripScope === 'international'
+        ? dieselAutoSettings.internationalDefaultLiters
+        : dieselAutoSettings.localDefaultLiters;
+    const targetDieselAmt = Math.min(
+      VALIDATION_BOUNDS.maxCurrencyAmount,
+      Math.max(0, Number(values.dieselAmount ?? defaultDieselAmt) || 0)
+    );
+    const targetDieselLit = Math.min(
+      VALIDATION_BOUNDS.maxLiters,
+      Math.max(0, Number(values.dieselLiters ?? defaultDieselLit) || 0)
+    );
+    const explicitDieselRecAmt =
+      values.dieselReceivedAmount !== undefined
+        ? Math.min(
+            VALIDATION_BOUNDS.maxCurrencyAmount,
+            Math.max(0, Number(values.dieselReceivedAmount) || 0)
+          )
+        : undefined;
+    const explicitDieselRecLit =
+      values.dieselReceivedLiters !== undefined
+        ? Math.min(
+            VALIDATION_BOUNDS.maxLiters,
+            Math.max(0, Number(values.dieselReceivedLiters) || 0)
+          )
+        : undefined;
+    const targetDieselMethod: DieselPaymentMethod =
+      values.dieselPaymentMethod || dieselAutoSettings.defaultMethod;
+    const autoStationLabel =
+      (values.dieselStation?.trim() || `${values.tripFrom} → ${values.tripTo}`)
+        .trim()
+        .slice(0, VALIDATION_BOUNDS.stationMaxLength) || 'Trip Diesel';
+
+    const resolveDieselValues = (existingRecAmt = 0, existingRecLit = 0) => {
+      const rawRecAmt = explicitDieselRecAmt !== undefined ? explicitDieselRecAmt : existingRecAmt;
+      const rawRecLit = explicitDieselRecLit !== undefined ? explicitDieselRecLit : existingRecLit;
+      const nextStatus: DieselStatus =
+        values.dieselStatus === 'settled' ||
+        (values.dieselStatus !== 'pending' && targetDieselAmt > 0 && rawRecAmt >= targetDieselAmt)
+          ? 'settled'
+          : 'pending';
+      const finalRecAmt =
+        nextStatus === 'settled' && targetDieselAmt > 0 && rawRecAmt < targetDieselAmt
+          ? targetDieselAmt
+          : rawRecAmt;
+      const finalRecLit =
+        nextStatus === 'settled' && targetDieselLit > 0 && rawRecLit < targetDieselLit
+          ? targetDieselLit
+          : rawRecLit;
+      const remAmt =
+        nextStatus === 'settled'
+          ? 0
+          : Math.max(0, Number((targetDieselAmt - finalRecAmt).toFixed(2)));
+      const remLit =
+        nextStatus === 'settled'
+          ? 0
+          : Math.max(0, Number((targetDieselLit - finalRecLit).toFixed(2)));
+      return {
+        nextStatus,
+        finalRecAmt: Number(finalRecAmt.toFixed(2)),
+        finalRecLit: Number(finalRecLit.toFixed(2)),
+        remAmt,
+        remLit,
+      };
+    };
+
+    const hasAnyDieselData =
+      targetDieselAmt > 0 ||
+      targetDieselLit > 0 ||
+      (explicitDieselRecAmt ?? 0) > 0 ||
+      (explicitDieselRecLit ?? 0) > 0;
+
     if (!user) {
       const id = existing ? existing.id : `trip_${Date.now()}`;
       const record: TripRecord = {
@@ -912,6 +1077,7 @@ export default function App() {
         deliveryNo: values.deliveryNo,
         tripFrom: values.tripFrom,
         tripTo: values.tripTo,
+        tripScope: values.tripScope,
         tripAmount: values.tripAmount,
         amountReceived: values.amountReceived,
         remainingAmount,
@@ -928,6 +1094,51 @@ export default function App() {
         ? localTrips.map((t) => (t.id === existing.id ? record : t))
         : [record, ...localTrips];
       setLocalTrips(updated);
+
+      if (shouldSyncDiesel && hasAnyDieselData) {
+        const autoDieselId = sanitizeId(`auto_${id}`);
+        setLocalDieselLogs((prev) => {
+          const existingDiesel = prev.find(
+            (d) => d.id === autoDieselId || d.linkedTripId === id
+          );
+          if (
+            existingDiesel &&
+            existingDiesel.status === 'settled' &&
+            values.dieselStatus !== 'pending' &&
+            !isAdmin
+          ) {
+            return prev;
+          }
+          const resolved = resolveDieselValues(
+            existingDiesel?.receivedAmount ?? 0,
+            existingDiesel?.receivedLiters ?? 0
+          );
+          const nextRecord: DieselRecord = {
+            id: existingDiesel?.id || autoDieselId,
+            ownerId: 'guest',
+            date: values.date,
+            stationOrRoute: autoStationLabel,
+            deliveryNo: values.deliveryNo.slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength),
+            paymentMethod: targetDieselMethod,
+            totalAmount: Number(targetDieselAmt.toFixed(2)),
+            receivedAmount: resolved.finalRecAmt,
+            remainingAmount: resolved.remAmt,
+            totalLiters: Number(targetDieselLit.toFixed(2)),
+            receivedLiters: resolved.finalRecLit,
+            remainingLiters: resolved.remLit,
+            odometerKm: existingDiesel?.odometerKm ?? 0,
+            status: resolved.nextStatus,
+            notes:
+              existingDiesel?.notes ||
+              `Auto-synced from ${values.tripScope === 'international' ? 'International' : 'Local'} trip`,
+            entrySource: existingDiesel?.entrySource || 'auto',
+            linkedTripId: id,
+          };
+          return existingDiesel
+            ? prev.map((d) => (d.id === existingDiesel.id ? nextRecord : d))
+            : [nextRecord, ...prev];
+        });
+      }
       return;
     }
 
@@ -949,6 +1160,7 @@ export default function App() {
           deliveryNo: values.deliveryNo,
           tripFrom: values.tripFrom,
           tripTo: values.tripTo,
+          tripScope: values.tripScope,
           tripAmount: values.tripAmount,
           amountReceived: values.amountReceived,
           remainingAmount,
@@ -977,37 +1189,25 @@ export default function App() {
           setScanPreviewMap((prev) => ({ ...prev, [tripId]: values.scanDataUrl! }));
         }
       } else {
-        if (existing.paymentStatus === 'paid' && !isAdmin) {
-          batch.update(tripRef, {
-            paymentStatus: values.paymentStatus,
-            amountReceived: values.amountReceived,
-            remainingAmount,
-            deliveryNoteHandedOver: values.deliveryNoteHandedOver,
-            handoverDate: values.handoverDate,
-            notes: values.notes,
-            hasScan,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          batch.update(tripRef, {
-            date: values.date,
-            offLoadingDate: values.offLoadingDate,
-            deliveryNo: values.deliveryNo,
-            tripFrom: values.tripFrom,
-            tripTo: values.tripTo,
-            tripAmount: values.tripAmount,
-            amountReceived: values.amountReceived,
-            remainingAmount,
-            mokhalphaDetails: values.mokhalphaDetails,
-            mokhalphaAmount: values.mokhalphaAmount,
-            paymentStatus: values.paymentStatus,
-            deliveryNoteHandedOver: values.deliveryNoteHandedOver,
-            handoverDate: values.handoverDate,
-            notes: values.notes,
-            hasScan,
-            updatedAt: serverTimestamp(),
-          });
-        }
+        batch.update(tripRef, {
+          date: values.date,
+          offLoadingDate: values.offLoadingDate,
+          deliveryNo: values.deliveryNo,
+          tripFrom: values.tripFrom,
+          tripTo: values.tripTo,
+          tripScope: values.tripScope,
+          tripAmount: values.tripAmount,
+          amountReceived: values.amountReceived,
+          remainingAmount,
+          mokhalphaDetails: values.mokhalphaDetails,
+          mokhalphaAmount: values.mokhalphaAmount,
+          paymentStatus: values.paymentStatus,
+          deliveryNoteHandedOver: values.deliveryNoteHandedOver,
+          handoverDate: values.handoverDate,
+          notes: values.notes,
+          hasScan,
+          updatedAt: serverTimestamp(),
+        });
 
         if (values.scanDataUrl) {
           const mimeType = getAttachmentMimeType(values.scanDataUrl);
@@ -1037,6 +1237,64 @@ export default function App() {
             const next = { ...prev };
             delete next[tripId];
             return next;
+          });
+        }
+      }
+
+      if (shouldSyncDiesel && hasAnyDieselData) {
+        const defaultAutoId = sanitizeId(`auto_${tripId}`);
+        const existingMatched = cloudDieselLogs.find(
+          (d) => d.id === defaultAutoId || d.linkedTripId === tripId
+        );
+        const targetDieselId = existingMatched ? existingMatched.id : defaultAutoId;
+        const dieselRef = doc(db, 'users', user.uid, 'dieselLogs', targetDieselId);
+        const dieselSnap = await getDoc(dieselRef);
+
+        if (dieselSnap.exists()) {
+          const dData = dieselSnap.data();
+          const resolved = resolveDieselValues(
+            Math.max(0, Number(dData.receivedAmount ?? 0)),
+            Math.max(0, Number(dData.receivedLiters ?? 0))
+          );
+
+          batch.update(dieselRef, {
+            date: values.date,
+            stationOrRoute: autoStationLabel,
+            deliveryNo: values.deliveryNo.slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength),
+            paymentMethod: targetDieselMethod,
+            totalAmount: Number(targetDieselAmt.toFixed(2)),
+            receivedAmount: resolved.finalRecAmt,
+            remainingAmount: resolved.remAmt,
+            totalLiters: Number(targetDieselLit.toFixed(2)),
+            receivedLiters: resolved.finalRecLit,
+            remainingLiters: resolved.remLit,
+            status: resolved.nextStatus,
+            entrySource: existingMatched?.entrySource || 'auto',
+            linkedTripId: tripId,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const resolved = resolveDieselValues(0, 0);
+          batch.set(dieselRef, {
+            id: targetDieselId,
+            ownerId: user.uid,
+            date: values.date,
+            stationOrRoute: autoStationLabel,
+            deliveryNo: values.deliveryNo.slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength),
+            paymentMethod: targetDieselMethod,
+            totalAmount: Number(targetDieselAmt.toFixed(2)),
+            receivedAmount: resolved.finalRecAmt,
+            remainingAmount: resolved.remAmt,
+            totalLiters: Number(targetDieselLit.toFixed(2)),
+            receivedLiters: resolved.finalRecLit,
+            remainingLiters: resolved.remLit,
+            odometerKm: 0,
+            status: resolved.nextStatus,
+            notes: `Auto-synced from ${values.tripScope === 'international' ? 'International' : 'Local'} trip`,
+            entrySource: 'auto',
+            linkedTripId: tripId,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
           });
         }
       }
@@ -1170,9 +1428,21 @@ export default function App() {
       return next;
     });
 
+    const autoDieselId = sanitizeId(`auto_${tripId}`);
+
     if (!user) {
       const updated = localTrips.filter((t) => t.id !== tripId);
       setLocalTrips(updated);
+      setLocalDieselLogs((prev) =>
+        prev.filter(
+          (d) =>
+            !(
+              (d.id === autoDieselId || d.linkedTripId === tripId) &&
+              d.receivedAmount === 0 &&
+              d.status === 'pending'
+            )
+        )
+      );
       return;
     }
 
@@ -1181,6 +1451,15 @@ export default function App() {
       const batch = writeBatch(db);
       batch.delete(doc(db, 'users', user.uid, 'trips', tripId));
       batch.delete(doc(db, 'users', user.uid, 'tripScans', tripId));
+      const linkedAuto = cloudDieselLogs.find(
+        (d) =>
+          (d.id === autoDieselId || d.linkedTripId === tripId) &&
+          d.receivedAmount === 0 &&
+          d.status === 'pending'
+      );
+      if (linkedAuto) {
+        batch.delete(doc(db, 'users', user.uid, 'dieselLogs', linkedAuto.id));
+      }
       await batch.commit();
       delete scanCacheRef.current[tripId];
       setScanPreviewMap((prev) => {
@@ -1194,11 +1473,13 @@ export default function App() {
   };
 
   const handleOpenCreateDiesel = () => {
+    setPrefillDieselTrip(null);
     setEditingDiesel(null);
     setDieselModalOpen(true);
   };
 
   const handleOpenEditDiesel = (entry: DieselRecord) => {
+    setPrefillDieselTrip(null);
     setEditingDiesel(entry);
     setDieselModalOpen(true);
   };
@@ -1243,6 +1524,15 @@ export default function App() {
       Math.max(0, Math.round(Number(values.odometerKm) || 0))
     );
 
+    const entrySource =
+      values.entrySource ||
+      existing?.entrySource ||
+      (existing?.id.startsWith('auto_') ? 'auto' : 'manual');
+    const linkedTripId = (values.linkedTripId ?? existing?.linkedTripId ?? '').slice(
+      0,
+      VALIDATION_BOUNDS.idMaxLength
+    );
+
     if (!user) {
       const id = existing ? existing.id : `diesel_${Date.now()}`;
       const record: DieselRecord = {
@@ -1261,6 +1551,8 @@ export default function App() {
         odometerKm,
         status: values.status,
         notes: cleanNotes,
+        entrySource,
+        linkedTripId,
       };
       setLocalDieselLogs((prev) =>
         existing ? prev.map((item) => (item.id === existing.id ? record : item)) : [record, ...prev]
@@ -1294,17 +1586,9 @@ export default function App() {
           odometerKm,
           status: values.status,
           notes: cleanNotes,
+          entrySource,
+          linkedTripId,
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else if (existing.status === 'settled' && !isAdmin) {
-        await updateDoc(dieselRef, {
-          status: values.status,
-          receivedAmount: Number(receivedAmount.toFixed(2)),
-          remainingAmount,
-          receivedLiters: Number(receivedLiters.toFixed(2)),
-          remainingLiters,
-          notes: cleanNotes,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -1322,6 +1606,8 @@ export default function App() {
           odometerKm,
           status: values.status,
           notes: cleanNotes,
+          entrySource,
+          linkedTripId,
           updatedAt: serverTimestamp(),
         });
       }
@@ -1409,13 +1695,380 @@ export default function App() {
     }
   };
 
+  const handleQuickReceiveDiesel = async (
+    entry: DieselRecord,
+    addAmount: number,
+    addLiters: number
+  ) => {
+    const cleanAddAmt = Math.max(0, Number(addAmount) || 0);
+    const cleanAddLit = Math.max(0, Number(addLiters) || 0);
+    if (cleanAddAmt === 0 && cleanAddLit === 0) return;
+
+    const nextReceivedAmount = Math.min(
+      VALIDATION_BOUNDS.maxCurrencyAmount,
+      Number((entry.receivedAmount + cleanAddAmt).toFixed(2))
+    );
+    const nextReceivedLiters = Math.min(
+      VALIDATION_BOUNDS.maxLiters,
+      Number((entry.receivedLiters + cleanAddLit).toFixed(2))
+    );
+    const settledByAmt = entry.totalAmount > 0 && nextReceivedAmount >= entry.totalAmount;
+    const settledByLit =
+      entry.totalAmount === 0 && entry.totalLiters > 0 && nextReceivedLiters >= entry.totalLiters;
+    const nextStatus = settledByAmt || settledByLit ? 'settled' : 'pending';
+    const nextRemainingAmount =
+      nextStatus === 'settled'
+        ? 0
+        : Math.max(0, Number((entry.totalAmount - nextReceivedAmount).toFixed(2)));
+    const nextRemainingLiters =
+      nextStatus === 'settled'
+        ? 0
+        : Math.max(0, Number((entry.totalLiters - nextReceivedLiters).toFixed(2)));
+
+    if (!user) {
+      setLocalDieselLogs((prev) =>
+        prev.map((item) =>
+          item.id === entry.id
+            ? {
+                ...item,
+                receivedAmount: nextReceivedAmount,
+                remainingAmount: nextRemainingAmount,
+                receivedLiters: nextReceivedLiters,
+                remainingLiters: nextRemainingLiters,
+                status: nextStatus,
+              }
+            : item
+        )
+      );
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+      return;
+    }
+
+    const dieselPath = `users/${user.uid}/dieselLogs/${entry.id}`;
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'dieselLogs', entry.id), {
+        receivedAmount: nextReceivedAmount,
+        remainingAmount: nextRemainingAmount,
+        receivedLiters: nextReceivedLiters,
+        remainingLiters: nextRemainingLiters,
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+      setSyncMessage(t.dieselSavedNotice);
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, dieselPath);
+    }
+  };
+
+  const handleSyncTripsToDiesel = async (): Promise<number> => {
+    const existingList = dieselLogs;
+    const missingTrips = trips.filter((trip) => {
+      const expectedAutoId = sanitizeId(`auto_${trip.id}`);
+      return !existingList.some(
+        (d) =>
+          d.id === expectedAutoId ||
+          d.linkedTripId === trip.id ||
+          (trip.deliveryNo &&
+            d.deliveryNo.trim().toLowerCase() === trip.deliveryNo.trim().toLowerCase())
+      );
+    });
+
+    if (missingTrips.length === 0) return 0;
+
+    const toCreate: DieselRecord[] = missingTrips.map((trip) => {
+      const isIntl = trip.tripScope === 'international';
+      const totalAmt = Math.min(
+        VALIDATION_BOUNDS.maxCurrencyAmount,
+        Math.max(
+          0,
+          Number(
+            isIntl
+              ? dieselAutoSettings.internationalDefaultAmount
+              : dieselAutoSettings.localDefaultAmount
+          ) || 0
+        )
+      );
+      const totalLit = Math.min(
+        VALIDATION_BOUNDS.maxLiters,
+        Math.max(
+          0,
+          Number(
+            isIntl
+              ? dieselAutoSettings.internationalDefaultLiters
+              : dieselAutoSettings.localDefaultLiters
+          ) || 0
+        )
+      );
+      return {
+        id: sanitizeId(`auto_${trip.id}`),
+        ownerId: user?.uid || 'guest',
+        date: VALIDATION_BOUNDS.datePattern.test(trip.date)
+          ? trip.date
+          : getTodayDateString(),
+        stationOrRoute:
+          `${trip.tripFrom} → ${trip.tripTo}`.trim().slice(0, VALIDATION_BOUNDS.stationMaxLength) ||
+          'Trip Diesel',
+        deliveryNo: trip.deliveryNo.slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength),
+        paymentMethod: dieselAutoSettings.defaultMethod,
+        totalAmount: Number(totalAmt.toFixed(2)),
+        receivedAmount: 0,
+        remainingAmount: Number(totalAmt.toFixed(2)),
+        totalLiters: Number(totalLit.toFixed(2)),
+        receivedLiters: 0,
+        remainingLiters: Number(totalLit.toFixed(2)),
+        odometerKm: 0,
+        status: 'pending',
+        notes: `Auto-synced from ${isIntl ? 'International' : 'Local'} trip`,
+        entrySource: 'auto',
+        linkedTripId: trip.id,
+      };
+    });
+
+    if (!user) {
+      setLocalDieselLogs((prev) => [...toCreate, ...prev]);
+      return toCreate.length;
+    }
+
+    const CHUNK_SIZE = 400;
+    try {
+      for (let i = 0; i < toCreate.length; i += CHUNK_SIZE) {
+        const chunk = toCreate.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach((rec) => {
+          batch.set(doc(db, 'users', user.uid, 'dieselLogs', rec.id), {
+            ...rec,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+      return toCreate.length;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/dieselLogs`);
+      return 0;
+    }
+  };
+
+  const handleSaveSiteConfigPartial = async (updates: Partial<SiteConfig>) => {
+    if (!user || !isAdmin) return;
+    const normalized = normalizeSiteConfig({
+      ...siteConfig,
+      ...updates,
+      updatedBy: user.uid,
+    });
+    const ref = doc(db, 'siteConfig', 'global');
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          ...normalized,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...normalized,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setSyncMessage('Site settings updated live.');
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'siteConfig/global');
+    }
+  };
+
+  const handleSaveInfoPageInline = async (
+    page: InfoPageKind,
+    draft: Partial<SitePageContent>,
+    contactUpdates?: { supportEmail: string; footerDomainLabel: string }
+  ) => {
+    if (!user || !isAdmin) return;
+    const payload = sanitizeSitePagePayload(page, draft, user.uid);
+    const pageRef = doc(db, 'sitePages', page);
+    try {
+      const snap = await getDoc(pageRef);
+      if (snap.exists()) {
+        await updateDoc(pageRef, {
+          ...payload,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(pageRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const currentHidden = new Set(siteConfig.hiddenFooterPages);
+      if (payload.isHidden) {
+        currentHidden.add(page);
+      } else {
+        currentHidden.delete(page);
+      }
+      await handleSaveSiteConfigPartial({
+        hiddenFooterPages: Array.from(currentHidden),
+        ...(contactUpdates
+          ? {
+              supportEmail: contactUpdates.supportEmail,
+              footerDomainLabel: contactUpdates.footerDomainLabel,
+            }
+          : {}),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `sitePages/${page}`);
+    }
+  };
+
+  const handleResetInfoPageInline = async (page: InfoPageKind) => {
+    if (!user || !isAdmin) return;
+    const pageRef = doc(db, 'sitePages', page);
+    try {
+      await deleteDoc(pageRef);
+      if (siteConfig.hiddenFooterPages.includes(page)) {
+        await handleSaveSiteConfigPartial({
+          hiddenFooterPages: siteConfig.hiddenFooterPages.filter((p) => p !== page),
+        });
+      }
+      setSyncMessage(`Reset ${page} page to default.`);
+      setTimeout(() => setSyncMessage(''), 3000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `sitePages/${page}`);
+    }
+  };
+
+  const handleToggleQuickSiteEditor = () => {
+    if (!siteQuickEditOpen) {
+      setSiteQuickBrand(siteConfig.appBrand);
+      setSiteQuickSubtitle(siteConfig.appSubtitle);
+      setSiteQuickSupportEmail(siteConfig.supportEmail);
+      setSiteQuickAnnouncementEnabled(siteConfig.announcementEnabled);
+      setSiteQuickAnnouncementText(siteConfig.announcementText);
+      setSiteQuickCopyrightPrefix(siteConfig.footerCopyrightPrefix);
+      setSiteQuickDomainLabel(siteConfig.footerDomainLabel);
+    }
+    setSiteQuickEditOpen((prev) => !prev);
+  };
+
+  const handleSaveQuickSiteEditor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSiteQuickSaving(true);
+    try {
+      await handleSaveSiteConfigPartial({
+        appBrand: siteQuickBrand,
+        appSubtitle: siteQuickSubtitle,
+        supportEmail: siteQuickSupportEmail,
+        announcementEnabled: siteQuickAnnouncementEnabled,
+        announcementText: siteQuickAnnouncementText,
+        footerCopyrightPrefix: siteQuickCopyrightPrefix,
+        footerDomainLabel: siteQuickDomainLabel,
+      });
+      setSiteQuickEditOpen(false);
+    } finally {
+      setSiteQuickSaving(false);
+    }
+  };
+
+  const scopeCounts = useMemo(() => {
+    const base =
+      activeView === 'mokhalpha'
+        ? trips.filter((item) => item.mokhalphaAmount > 0 || item.mokhalphaDetails.trim())
+        : trips;
+    let local = 0;
+    let international = 0;
+    base.forEach((item) => {
+      if (item.tripScope === 'international') international += 1;
+      else local += 1;
+    });
+    return { all: base.length, local, international };
+  }, [trips, activeView]);
+
+  const tripDieselSummaryMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        primary: DieselRecord | null;
+        count: number;
+        totalAmount: number;
+        receivedAmount: number;
+        remainingAmount: number;
+        totalLiters: number;
+        receivedLiters: number;
+        remainingLiters: number;
+        status: 'none' | 'pending' | 'settled';
+      }
+    >();
+
+    trips.forEach((trip) => {
+      const expectedAutoId = sanitizeId(`auto_${trip.id}`);
+      const cleanDeliv = trip.deliveryNo.trim().toLowerCase();
+      const linked = dieselLogs.filter(
+        (d) =>
+          d.id === expectedAutoId ||
+          d.linkedTripId === trip.id ||
+          (cleanDeliv !== '' && d.deliveryNo.trim().toLowerCase() === cleanDeliv)
+      );
+
+      if (linked.length === 0) {
+        map.set(trip.id, {
+          primary: null,
+          count: 0,
+          totalAmount: 0,
+          receivedAmount: 0,
+          remainingAmount: 0,
+          totalLiters: 0,
+          receivedLiters: 0,
+          remainingLiters: 0,
+          status: 'none',
+        });
+        return;
+      }
+
+      const primary =
+        linked.find((d) => d.id === expectedAutoId || d.linkedTripId === trip.id) ?? linked[0];
+      const totalAmount = Number(linked.reduce((acc, d) => acc + d.totalAmount, 0).toFixed(2));
+      const receivedAmount = Number(linked.reduce((acc, d) => acc + d.receivedAmount, 0).toFixed(2));
+      const remainingAmount = Number(linked.reduce((acc, d) => acc + d.remainingAmount, 0).toFixed(2));
+      const totalLiters = Number(linked.reduce((acc, d) => acc + d.totalLiters, 0).toFixed(2));
+      const receivedLiters = Number(linked.reduce((acc, d) => acc + d.receivedLiters, 0).toFixed(2));
+      const remainingLiters = Number(linked.reduce((acc, d) => acc + d.remainingLiters, 0).toFixed(2));
+      const anyPending = linked.some((d) => d.status === 'pending');
+
+      map.set(trip.id, {
+        primary,
+        count: linked.length,
+        totalAmount,
+        receivedAmount,
+        remainingAmount,
+        totalLiters,
+        receivedLiters,
+        remainingLiters,
+        status: anyPending ? 'pending' : 'settled',
+      });
+    });
+
+    return map;
+  }, [trips, dieselLogs]);
+
   const visibleTrips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return trips.filter((t) => {
       if (activeView === 'mokhalpha' && t.mokhalphaAmount <= 0 && !t.mokhalphaDetails.trim()) {
         return false;
       }
-      if (statusFilter !== 'all' && t.paymentStatus !== statusFilter) {
+      if (statusFilter === 'paid' || statusFilter === 'unpaid') {
+        if (t.paymentStatus !== statusFilter) return false;
+      } else if (statusFilter === 'diesel_pending') {
+        if (tripDieselSummaryMap.get(t.id)?.status !== 'pending') return false;
+      } else if (statusFilter === 'diesel_settled') {
+        if (tripDieselSummaryMap.get(t.id)?.status !== 'settled') return false;
+      }
+      const itemScope: TripScope = t.tripScope === 'international' ? 'international' : 'local';
+      if (scopeFilter !== 'all' && itemScope !== scopeFilter) {
         return false;
       }
       if (!q) return true;
@@ -1423,12 +2076,13 @@ export default function App() {
         t.deliveryNo.toLowerCase().includes(q) ||
         t.tripFrom.toLowerCase().includes(q) ||
         t.tripTo.toLowerCase().includes(q) ||
+        itemScope.includes(q) ||
         t.mokhalphaDetails.toLowerCase().includes(q) ||
         t.date.includes(q) ||
         (t.offLoadingDate || '').includes(q)
       );
     });
-  }, [trips, activeView, statusFilter, searchQuery]);
+  }, [trips, activeView, statusFilter, scopeFilter, searchQuery, tripDieselSummaryMap]);
 
   const visibleTripIds = useMemo(() => visibleTrips.map((item) => item.id), [visibleTrips]);
   const selectedVisibleIds = useMemo(
@@ -1513,11 +2167,27 @@ export default function App() {
   }, [user, visibleTrips, fetchScanForTrip]);
 
   const summary = useMemo(() => computeReportSummary(visibleTrips), [visibleTrips]);
+  const dieselSummary = useMemo(() => computeDieselSummary(dieselLogs), [dieselLogs]);
 
   const handleQuickExport = async (kind: 'jpeg' | 'pdf' | 'share') => {
     setQuickExportMessage('');
-    const label =
-      statusFilter === 'all' ? 'All Trips' : statusFilter === 'paid' ? 'Paid Trips' : 'Unpaid Trips';
+    const statusLabel =
+      statusFilter === 'all'
+        ? 'All Trips'
+        : statusFilter === 'paid'
+        ? 'Paid Trips'
+        : statusFilter === 'unpaid'
+        ? 'Unpaid Trips'
+        : statusFilter === 'diesel_pending'
+        ? 'Diesel Pending Trips'
+        : 'Diesel Settled Trips';
+    const scopeLabel =
+      scopeFilter === 'all'
+        ? ''
+        : scopeFilter === 'local'
+        ? 'Local (KSA) · '
+        : 'International · ';
+    const label = `${scopeLabel}${statusLabel}`;
     try {
       if (kind === 'jpeg') {
         const blob = await generateReportJpegBlob(visibleTrips, profile, label);
@@ -2520,9 +3190,24 @@ export default function App() {
             )}
           </nav>
 
-          {/* Right Zone: Language Switcher + Install App + Scan & Log Trip inside Navigation Bar */}
+          {/* Right Zone: Language Switcher + Admin Edit Site + Install App + Scan & Log Trip inside Navigation Bar */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 md:flex-initial justify-end">
             <LanguageSwitcher variant="header-dark" />
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleToggleQuickSiteEditor}
+                title="Edit Brand, Header, Announcement & Footer"
+                className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl border-b-2 transition-all shrink-0 cursor-pointer ${
+                  siteQuickEditOpen
+                    ? 'bg-amber-400 text-slate-950 border-amber-700'
+                    : 'bg-white/10 text-amber-200 border border-amber-300/40 hover:bg-white/20 hover:text-white'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{siteQuickEditOpen ? 'Close Edit' : 'Edit Site'}</span>
+              </button>
+            )}
             {siteConfig.enablePwaInstall && <PWAInstallButton variant="header" />}
             <button
               type="button"
@@ -2534,6 +3219,98 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {isAdmin && siteQuickEditOpen && (
+          <form
+            onSubmit={handleSaveQuickSiteEditor}
+            className="w-full px-3 sm:px-6 py-3 bg-slate-900 border-t border-amber-400/50 text-white space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-amber-300">
+                Quick Site & Global Text Editor
+              </span>
+              <button
+                type="button"
+                onClick={() => setSiteQuickEditOpen(false)}
+                className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+              <input
+                type="text"
+                required
+                maxLength={VALIDATION_BOUNDS.appBrandMaxLength}
+                value={siteQuickBrand}
+                onChange={(e) => setSiteQuickBrand(e.target.value)}
+                placeholder="Website Brand Name"
+                className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300"
+              />
+              <input
+                type="text"
+                maxLength={VALIDATION_BOUNDS.appSubtitleMaxLength}
+                value={siteQuickSubtitle}
+                onChange={(e) => setSiteQuickSubtitle(e.target.value)}
+                placeholder="Website Subtitle"
+                className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300"
+              />
+              <input
+                type="email"
+                maxLength={VALIDATION_BOUNDS.supportEmailMaxLength}
+                value={siteQuickSupportEmail}
+                onChange={(e) => setSiteQuickSupportEmail(e.target.value)}
+                placeholder="Support Email"
+                className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300 font-mono"
+              />
+              <input
+                type="text"
+                required
+                maxLength={VALIDATION_BOUNDS.footerDomainLabelMaxLength}
+                value={siteQuickDomainLabel}
+                onChange={(e) => setSiteQuickDomainLabel(e.target.value)}
+                placeholder="Footer Domain Link"
+                className="px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300 font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 text-xs items-center">
+              <input
+                type="text"
+                maxLength={VALIDATION_BOUNDS.footerCopyrightPrefixMaxLength}
+                value={siteQuickCopyrightPrefix}
+                onChange={(e) => setSiteQuickCopyrightPrefix(e.target.value)}
+                placeholder="Footer Copyright Prefix"
+                className="lg:col-span-4 px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300"
+              />
+              <label className="lg:col-span-2 inline-flex items-center gap-1.5 font-semibold text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={siteQuickAnnouncementEnabled}
+                  onChange={(e) => setSiteQuickAnnouncementEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-amber-400 cursor-pointer"
+                />
+                <span>Top Notice</span>
+              </label>
+              <input
+                type="text"
+                maxLength={VALIDATION_BOUNDS.announcementTextMaxLength}
+                value={siteQuickAnnouncementText}
+                onChange={(e) => setSiteQuickAnnouncementText(e.target.value)}
+                placeholder="Announcement bar message..."
+                className="lg:col-span-4 px-2.5 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-300"
+              />
+              <div className="lg:col-span-2 flex justify-end gap-1.5">
+                <button
+                  type="submit"
+                  disabled={siteQuickSaving}
+                  className="px-3 py-1.5 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {siteQuickSaving ? 'Saving...' : 'Save Site'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </header>
 
       {/* Main Content Workspace (Full-Screen Responsive + Mobile Bottom Tab Clearance) */}
@@ -2597,6 +3374,8 @@ export default function App() {
                 setActiveView(view);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onSavePageContent={isAdmin ? handleSaveInfoPageInline : undefined}
+              onResetPageContent={isAdmin ? handleResetInfoPageInline : undefined}
               onEditPageInAdmin={(pageKey) => {
                 setAdminTargetCmsPage(pageKey);
                 setAdminTargetTab('pages');
@@ -2610,6 +3389,11 @@ export default function App() {
               records={dieselLogs}
               loading={loadingDieselLogs}
               profile={profile}
+              tripCount={trips.length}
+              autoSettings={dieselAutoSettings}
+              onUpdateAutoSettings={handleUpdateDieselAutoSettings}
+              onSyncTripsToDiesel={handleSyncTripsToDiesel}
+              onQuickReceive={handleQuickReceiveDiesel}
               onAddNew={handleOpenCreateDiesel}
               onEdit={handleOpenEditDiesel}
               onMarkFullReceived={handleMarkFullDieselReceived}
@@ -2755,39 +3539,177 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Filter & Search Toolbar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-                <div className="relative flex-1 sm:max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.searchPlaceholder}
-                    aria-label={t.searchPlaceholder}
-                    className="w-full ps-10 pe-4 py-2 sm:py-2.5 text-xs sm:text-sm bg-white border border-slate-200 border-b-2 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
-                  />
-                </div>
+              {/* Unified Trip + Diesel Accounting Quick Strip */}
+              {activeView === 'ledger' && (isAdmin || siteConfig.enableDieselModule) && (
+                <section
+                  aria-label={t.dieselQuickCardTitle}
+                  className="p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-50/85 via-white to-orange-50/50 border border-amber-200 border-b-4 border-b-amber-500 shadow-[0_8px_20px_-8px_rgba(245,158,11,0.22)] flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start sm:items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-white border-b-2 border-amber-800 flex items-center justify-center shrink-0 shadow-xs">
+                      <Fuel className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-extrabold text-slate-900">
+                          {t.dieselQuickCardTitle}
+                        </h2>
+                        <span className="text-[11px] font-semibold text-amber-800">
+                          · {dieselAutoSettings.enabled ? 'Auto-Sync ON' : 'Auto-Sync OFF'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 font-mono tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span>
+                          {t.dieselTotalCardLabel}:{' '}
+                          <strong className="text-slate-900">
+                            SAR {formatSAR(dieselSummary.totalAmount)}
+                          </strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {t.dieselReceivedCardLabel}:{' '}
+                          <strong className="text-emerald-700">
+                            SAR {formatSAR(dieselSummary.totalReceivedAmount)}
+                          </strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {t.dieselRemainingCardLabel}:{' '}
+                          <strong className="text-amber-700">
+                            SAR {formatSAR(dieselSummary.totalRemainingAmount)}
+                          </strong>
+                        </span>
+                        <span>·</span>
+                        <span className="text-slate-600">
+                          {dieselSummary.receivedLiters.toFixed(0)}/{dieselSummary.totalLiters.toFixed(0)} L
+                        </span>
+                      </p>
+                    </div>
+                  </div>
 
-                <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner">
-                  {(['all', 'paid', 'unpaid'] as const).map((tab) => (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
-                      key={tab}
                       type="button"
-                      onClick={() => setStatusFilter(tab)}
-                      className={`px-2.5 sm:px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
-                        statusFilter === tab
-                          ? tab === 'paid'
-                            ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
-                            : tab === 'unpaid'
-                            ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-sm'
-                            : 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                      onClick={handleOpenCreateModal}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-gradient-to-b from-emerald-500 to-emerald-700 border-b-2 border-emerald-900 rounded-xl shadow-xs hover:brightness-105 transition-all cursor-pointer"
                     >
-                      {tab === 'all' ? t.filterAll : tab === 'paid' ? t.filterPaid : t.filterUnpaid}
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t.scanAndLogTrip}</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={handleOpenCreateDiesel}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-900 bg-white border border-amber-300 border-b-2 rounded-xl hover:bg-amber-50 transition-colors cursor-pointer"
+                    >
+                      <Fuel className="w-3.5 h-3.5 text-amber-600" />
+                      {t.addManualDieselBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('diesel')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-b from-amber-500 to-amber-700 border-b-2 border-amber-900 rounded-xl shadow-xs hover:brightness-105 transition-all cursor-pointer"
+                    >
+                      <span>{t.dieselOpenSectionBtn}</span>
+                      <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* Filter & Search Toolbar */}
+              <div className="flex flex-col gap-2.5 sm:gap-3">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3">
+                  <div className="relative flex-1 xl:max-w-sm">
+                    <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t.searchPlaceholder}
+                      aria-label={t.searchPlaceholder}
+                      className="w-full ps-10 pe-4 py-2 sm:py-2.5 text-xs sm:text-sm bg-white border border-slate-200 border-b-2 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 sm:gap-2.5">
+                    {/* Local / International Route Scope Segmented Filter */}
+                    <div
+                      role="group"
+                      aria-label={t.fieldTripScope}
+                      className="w-full md:w-auto grid grid-cols-3 md:inline-flex items-center p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner shrink-0"
+                    >
+                      {(['all', 'local', 'international'] as const).map((sc) => {
+                        const count =
+                          sc === 'all'
+                            ? scopeCounts.all
+                            : sc === 'local'
+                            ? scopeCounts.local
+                            : scopeCounts.international;
+                        const label =
+                          sc === 'all'
+                            ? t.scopeAll
+                            : sc === 'local'
+                            ? t.scopeLocal
+                            : t.scopeInternational;
+                        return (
+                          <button
+                            key={sc}
+                            type="button"
+                            onClick={() => setScopeFilter(sc)}
+                            className={`px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate whitespace-nowrap ${
+                              scopeFilter === sc
+                                ? sc === 'local'
+                                  ? 'bg-gradient-to-b from-sky-500 to-sky-700 text-white shadow-sm'
+                                  : sc === 'international'
+                                  ? 'bg-gradient-to-b from-indigo-500 to-indigo-700 text-white shadow-sm'
+                                  : 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {label} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Combined Trip + Diesel Status Filter */}
+                    <div className="w-full md:w-auto grid grid-cols-3 sm:grid-cols-5 md:inline-flex items-center gap-0.5 p-1 bg-slate-200/80 border border-slate-300/70 rounded-xl shadow-inner overflow-x-auto">
+                      {(
+                        ['all', 'paid', 'unpaid', 'diesel_pending', 'diesel_settled'] as const
+                      ).map((tab) => {
+                        const label =
+                          tab === 'all'
+                            ? t.filterAll
+                            : tab === 'paid'
+                            ? t.filterPaid
+                            : tab === 'unpaid'
+                            ? t.filterUnpaid
+                            : tab === 'diesel_pending'
+                            ? t.filterDieselPending
+                            : t.filterDieselSettled;
+                        return (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => setStatusFilter(tab)}
+                            className={`px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer truncate whitespace-nowrap ${
+                              statusFilter === tab
+                                ? tab === 'paid' || tab === 'diesel_settled'
+                                  ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-white shadow-sm'
+                                  : tab === 'unpaid'
+                                  ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-sm'
+                                  : tab === 'diesel_pending'
+                                  ? 'bg-gradient-to-b from-amber-500 to-amber-700 text-white shadow-sm'
+                                  : 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -2905,12 +3827,14 @@ export default function App() {
                             <th className="py-3.5 px-4 text-start">{t.colOffLoadingDate}</th>
                             <th className="py-3.5 px-4 text-start">{t.colDeliveryNo}</th>
                             <th className="py-3.5 px-4 text-start">{t.colRoute}</th>
+                            <th className="py-3.5 px-4 text-start">{t.colScope}</th>
                             <th className="py-3.5 px-4 text-end">{t.colTripAmt}</th>
                             <th className="py-3.5 px-4 text-end">{t.colReceived}</th>
                             <th className="py-3.5 px-4 text-end">{t.colRemaining}</th>
                             <th className="py-3.5 px-4 text-start">{t.colMokhalpha}</th>
+                            <th className="py-3.5 px-4 text-start">{t.colDieselHisab}</th>
                             <th className="py-3.5 px-4 text-center">{t.colHandover}</th>
-                            <th className="py-3.5 px-4 text-start">{t.colStatus}</th>
+                            <th className="py-3.5 px-4 text-start">{t.colCombinedStatus}</th>
                             <th className="py-3.5 px-4 text-start">{t.colAttachment}</th>
                             <th className="py-3.5 px-4 text-end">{t.colActions}</th>
                           </tr>
@@ -2922,6 +3846,7 @@ export default function App() {
                             const isSelected = selectedTripIds.has(trip.id);
                             const isHanded = Boolean(trip.deliveryNoteHandedOver);
                             const isHandoverBusy = handoverToggleBusyId === trip.id;
+                            const dieselInfo = tripDieselSummaryMap.get(trip.id);
                             return (
                             <tr
                               key={trip.id}
@@ -2958,6 +3883,19 @@ export default function App() {
                                   <span>{trip.tripTo}</span>
                                 </span>
                               </td>
+                              <td className="py-3.5 px-4 whitespace-nowrap text-xs font-semibold">
+                                <span
+                                  className={
+                                    trip.tripScope === 'international'
+                                      ? 'text-indigo-700'
+                                      : 'text-sky-700'
+                                  }
+                                >
+                                  {trip.tripScope === 'international'
+                                    ? t.scopeInternational
+                                    : t.scopeLocal}
+                                </span>
+                              </td>
                               <td className="py-3.5 px-4 text-end font-mono tabular-nums text-slate-900 whitespace-nowrap">
                                 {formatSAR(trip.tripAmount)}
                               </td>
@@ -2989,6 +3927,62 @@ export default function App() {
                                 )}
                               </td>
                               <td
+                                className="py-3 px-4 whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {dieselInfo && dieselInfo.count > 0 ? (
+                                  <div className="space-y-0.5 text-xs">
+                                    <div className="flex items-center gap-1.5 font-mono tabular-nums font-semibold text-slate-900">
+                                      <Fuel className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span>SAR {formatSAR(dieselInfo.totalAmount)}</span>
+                                      {dieselInfo.totalLiters > 0 && (
+                                        <span className="text-[11px] font-medium text-slate-500">
+                                          ({dieselInfo.totalLiters.toFixed(0)} L)
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] font-mono tabular-nums">
+                                      <span className="text-emerald-700 font-semibold">
+                                        {t.receivedShort}: {formatSAR(dieselInfo.receivedAmount)}
+                                      </span>
+                                      <span className="text-slate-400"> · </span>
+                                      <span
+                                        className={
+                                          dieselInfo.remainingAmount > 0
+                                            ? 'text-amber-700 font-bold'
+                                            : 'text-slate-400'
+                                        }
+                                      >
+                                        {t.remainingShort}: {formatSAR(dieselInfo.remainingAmount)}
+                                      </span>
+                                    </div>
+                                    {dieselInfo.status === 'pending' && dieselInfo.primary && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleMarkFullDieselReceived(dieselInfo.primary!)}
+                                        className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-md hover:bg-amber-200 transition-colors cursor-pointer"
+                                      >
+                                        <CheckCircle2 className="w-3 h-3 text-amber-700" />
+                                        <span>{t.settleDieselQuickBtn}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingDiesel(null);
+                                      setPrefillDieselTrip(trip);
+                                      setDieselModalOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3 text-amber-700" />
+                                    <span>{t.addDieselForTripBtn}</span>
+                                  </button>
+                                )}
+                              </td>
+                              <td
                                 className="py-3.5 px-4 text-center whitespace-nowrap"
                                 onClick={(e) => e.stopPropagation()}
                               >
@@ -3017,21 +4011,46 @@ export default function App() {
                                   </span>
                                 )}
                               </td>
-                              <td className="py-3.5 px-4 whitespace-nowrap">
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-b-2 text-xs font-bold ${
-                                    trip.paymentStatus === 'paid'
-                                      ? 'bg-emerald-50 border-emerald-200 border-b-emerald-400 text-emerald-800'
-                                      : 'bg-rose-50 border-rose-200 border-b-rose-400 text-rose-800'
-                                  }`}
-                                >
-                                  {trip.paymentStatus === 'paid' ? (
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                  ) : (
-                                    <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                                  )}
-                                  {trip.paymentStatus === 'paid' ? t.statusPaid : t.statusUnpaid}
-                                </span>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5 text-xs">
+                                    <span className="text-[11px] font-semibold text-slate-500">
+                                      {t.tripLabelShort}:
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                                        trip.paymentStatus === 'paid'
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                                      }`}
+                                    >
+                                      {trip.paymentStatus === 'paid' ? (
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                      ) : (
+                                        <AlertCircle className="w-3 h-3 text-rose-600" />
+                                      )}
+                                      {trip.paymentStatus === 'paid' ? t.statusPaid : t.statusUnpaid}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[11px]">
+                                    <span className="font-semibold text-slate-500">
+                                      {t.dieselLabelShort}:
+                                    </span>
+                                    {dieselInfo?.status === 'settled' ? (
+                                      <span className="font-bold text-emerald-700">
+                                        {t.dieselStatusSettled}
+                                      </span>
+                                    ) : dieselInfo?.status === 'pending' ? (
+                                      <span className="font-bold text-amber-700 font-mono tabular-nums">
+                                        {t.dieselStatusPending} (SAR {formatSAR(dieselInfo.remainingAmount)})
+                                      </span>
+                                    ) : (
+                                      <span className="font-medium text-slate-400">
+                                        {t.dieselNotAdded}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </td>
                               <td
                                 className="py-2.5 px-4 whitespace-nowrap"
@@ -3071,7 +4090,16 @@ export default function App() {
                                 className="py-3.5 px-4 text-end whitespace-nowrap"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <div className="inline-flex items-center gap-2">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenEditModal(trip)}
+                                    title={t.editTripBtn}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    <span>{t.editTripBtn}</span>
+                                  </button>
                                   {hasAttachment && (
                                     <button
                                       type="button"
@@ -3092,6 +4120,37 @@ export default function App() {
                                       {t.btnMarkPaid}
                                     </button>
                                   )}
+                                  {confirmDeleteTripId === trip.id ? (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setConfirmDeleteTripId(null);
+                                          void handleDeleteTrip(trip.id);
+                                        }}
+                                        className="px-2 py-1 text-[11px] font-bold text-white bg-rose-600 rounded-lg hover:bg-rose-700 cursor-pointer"
+                                      >
+                                        {t.confirmDeleteBtn}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteTripId(null)}
+                                        className="px-1.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
+                                      >
+                                        {t.btnCancel}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteTripId(trip.id)}
+                                      title={t.deleteBtn}
+                                      aria-label={t.deleteBtn}
+                                      className="p-1.5 text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -3109,6 +4168,7 @@ export default function App() {
                         const isSelected = selectedTripIds.has(trip.id);
                         const isHanded = Boolean(trip.deliveryNoteHandedOver);
                         const isHandoverBusy = handoverToggleBusyId === trip.id;
+                        const dieselInfo = tripDieselSummaryMap.get(trip.id);
                         return (
                         <div
                           key={trip.id}
@@ -3143,7 +4203,19 @@ export default function App() {
                                 onClick={() => void handleOpenInspector(trip)}
                                 className="text-[11px] font-mono font-medium text-slate-600 truncate min-w-0"
                               >
-                                #{trip.deliveryNo} · {trip.date}
+                                #{trip.deliveryNo} ·{' '}
+                                <span
+                                  className={
+                                    trip.tripScope === 'international'
+                                      ? 'text-indigo-700 font-semibold'
+                                      : 'text-sky-700 font-semibold'
+                                  }
+                                >
+                                  {trip.tripScope === 'international'
+                                    ? t.scopeInternational
+                                    : t.scopeLocal}
+                                </span>{' '}
+                                · {trip.date}
                                 {trip.offLoadingDate ? ` → ${trip.offLoadingDate}` : ''}
                               </span>
                             </div>
@@ -3214,6 +4286,89 @@ export default function App() {
                               </span>
                             </div>
                           </div>
+
+                          {/* Unified Mobile Diesel Hisab & Status Strip */}
+                          <div
+                            className="p-2 rounded-xl bg-amber-50/65 border border-amber-200/80 space-y-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="inline-flex items-center gap-1 font-bold text-slate-800 truncate">
+                                <Fuel className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>{t.colDieselHisab}</span>
+                              </span>
+                              {dieselInfo && dieselInfo.count > 0 ? (
+                                <span
+                                  className={`font-bold shrink-0 ${
+                                    dieselInfo.status === 'settled'
+                                      ? 'text-emerald-700'
+                                      : 'text-amber-700'
+                                  }`}
+                                >
+                                  {dieselInfo.status === 'settled'
+                                    ? t.dieselStatusSettled
+                                    : t.dieselStatusPending}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500 font-medium shrink-0">
+                                  {t.dieselNotAdded}
+                                </span>
+                              )}
+                            </div>
+
+                            {dieselInfo && dieselInfo.count > 0 ? (
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                                <div className="text-slate-700 truncate">
+                                  <span>SAR {formatSAR(dieselInfo.totalAmount)}</span>
+                                  {dieselInfo.totalLiters > 0 && (
+                                    <span className="text-slate-500">
+                                      {' '}
+                                      ({dieselInfo.totalLiters.toFixed(0)} L)
+                                    </span>
+                                  )}
+                                  <span> · </span>
+                                  <span className="text-emerald-700">
+                                    {t.receivedShort} {formatSAR(dieselInfo.receivedAmount)}
+                                  </span>
+                                  <span> · </span>
+                                  <span
+                                    className={
+                                      dieselInfo.remainingAmount > 0
+                                        ? 'text-amber-700 font-bold'
+                                        : 'text-slate-500'
+                                    }
+                                  >
+                                    {t.remainingShort} {formatSAR(dieselInfo.remainingAmount)}
+                                  </span>
+                                </div>
+                                {dieselInfo.status === 'pending' && dieselInfo.primary && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleMarkFullDieselReceived(dieselInfo.primary!)}
+                                    className="px-2 py-0.5 text-[10px] font-bold text-amber-950 bg-amber-200/80 border border-amber-300 rounded-md shrink-0 cursor-pointer"
+                                  >
+                                    {t.settleDieselQuickBtn}
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingDiesel(null);
+                                    setPrefillDieselTrip(trip);
+                                    setDieselModalOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-amber-900 bg-white border border-amber-300 rounded-md cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3 text-amber-700" />
+                                  <span>{t.addDieselForTripBtn}</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
                           {(trip.mokhalphaAmount > 0 || trip.mokhalphaDetails) && (
                             <p className="text-[11px] font-medium text-rose-700 truncate">
                               {t.colMokhalpha}: SAR {formatSAR(trip.mokhalphaAmount)}
@@ -3250,6 +4405,61 @@ export default function App() {
                               </span>
                             </div>
                           )}
+
+                          {/* Direct Mobile Edit, Mark Paid & Delete Controls */}
+                          <div
+                            className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenEditModal(trip)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-slate-800 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>{t.editTripBtn}</span>
+                            </button>
+                            {trip.paymentStatus === 'unpaid' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleRecordPayment(trip, trip.tripAmount, true)}
+                                className="px-2.5 py-1 text-[11px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 cursor-pointer"
+                              >
+                                {t.btnMarkPaid}
+                              </button>
+                            )}
+                            {confirmDeleteTripId === trip.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteTripId(null);
+                                    void handleDeleteTrip(trip.id);
+                                  }}
+                                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-rose-600 rounded-lg hover:bg-rose-700 cursor-pointer"
+                                >
+                                  {t.confirmDeleteBtn}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteTripId(null)}
+                                  className="px-2 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
+                                >
+                                  {t.btnCancel}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTripId(trip.id)}
+                                aria-label={t.deleteBtn}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{t.deleteBtn}</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                         );
                       })}
@@ -3265,6 +4475,8 @@ export default function App() {
       <SiteFooter
         currentPage={activeView}
         siteConfig={siteConfig}
+        isAdmin={isAdmin}
+        onSaveFooterConfig={isAdmin ? handleSaveSiteConfigPartial : undefined}
         onNavigate={(page) => {
           setActiveView(page);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3281,6 +4493,10 @@ export default function App() {
         isOpen={scannerOpen}
         editingTrip={editingTrip}
         initialScanDataUrl={editingScanUrl}
+        dieselAutoSettings={dieselAutoSettings}
+        linkedDieselRecord={
+          editingTrip ? tripDieselSummaryMap.get(editingTrip.id)?.primary ?? null : null
+        }
         onClose={() => {
           setScannerOpen(false);
           setEditingTrip(null);
@@ -3294,11 +4510,27 @@ export default function App() {
         trip={selectedTrip}
         scanDataUrl={selectedScanUrl}
         loadingScan={loadingSelectedScan}
+        linkedDiesel={
+          selectedTrip ? tripDieselSummaryMap.get(selectedTrip.id)?.primary ?? null : null
+        }
         onClose={() => setSelectedTrip(null)}
         onEdit={(trip) => void handleOpenEditModal(trip)}
         onDelete={handleDeleteTrip}
         onRecordPayment={handleRecordPayment}
         onToggleHandover={handleToggleHandover}
+        onQuickReceiveDiesel={handleQuickReceiveDiesel}
+        onMarkFullDieselSettled={handleMarkFullDieselReceived}
+        onReopenDiesel={handleReopenDiesel}
+        onAddDieselForTrip={(trip) => {
+          setEditingDiesel(null);
+          setPrefillDieselTrip(trip);
+          setDieselModalOpen(true);
+        }}
+        onEditDiesel={(entry) => {
+          setPrefillDieselTrip(null);
+          setEditingDiesel(entry);
+          setDieselModalOpen(true);
+        }}
       />
 
       <ProfileModal
@@ -3311,10 +4543,12 @@ export default function App() {
       <DieselModal
         isOpen={dieselModalOpen}
         editingEntry={editingDiesel}
+        prefillTrip={prefillDieselTrip}
         trips={trips}
         onClose={() => {
           setDieselModalOpen(false);
           setEditingDiesel(null);
+          setPrefillDieselTrip(null);
         }}
         onSave={handleSaveDiesel}
         onReopenEntry={handleReopenDiesel}
@@ -3341,15 +4575,15 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveView('mokhalpha')}
+            onClick={() => setActiveView('diesel')}
             className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors cursor-pointer min-w-0 ${
-              activeView === 'mokhalpha'
+              activeView === 'diesel'
                 ? 'text-amber-700 font-bold'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span className="text-[10px] leading-tight truncate max-w-full px-0.5">{t.tabFines}</span>
+            <Fuel className="w-5 h-5 shrink-0" />
+            <span className="text-[10px] leading-tight truncate max-w-full px-0.5">{t.tabDiesel}</span>
           </button>
 
           <button

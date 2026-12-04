@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -6,16 +6,28 @@ import {
   Copy,
   FileEdit,
   Globe,
+  Loader2,
   Mail,
   Map as MapIcon,
+  Pencil,
+  RotateCcw,
+  Save,
   Scale,
   Send,
   ShieldAlert,
   ShieldCheck,
   Truck,
+  X,
 } from 'lucide-react';
-import { ActiveView, InfoPageKey, SiteConfig, SitePageContent } from '../types';
+import {
+  ActiveView,
+  InfoPageKey,
+  SiteConfig,
+  SitePageContent,
+  VALIDATION_BOUNDS,
+} from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
+import { getEffectivePageDraft } from '../utils/siteConfig';
 
 export type InfoPageKind = InfoPageKey;
 
@@ -29,6 +41,12 @@ interface InfoPagesViewProps {
   defaultEmail?: string;
   onNavigate: (view: ActiveView) => void;
   onEditPageInAdmin?: (page: InfoPageKind) => void;
+  onSavePageContent?: (
+    page: InfoPageKind,
+    draft: Partial<SitePageContent>,
+    contactUpdates?: { supportEmail: string; footerDomainLabel: string }
+  ) => Promise<void>;
+  onResetPageContent?: (page: InfoPageKind) => Promise<void>;
   onBack: () => void;
 }
 
@@ -42,6 +60,8 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   defaultEmail = '',
   onNavigate,
   onEditPageInAdmin,
+  onSavePageContent,
+  onResetPageContent,
   onBack,
 }) => {
   const { t } = useLanguage();
@@ -56,6 +76,100 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   const supportEmail = siteConfig?.supportEmail || 'support@tripmanager.online';
   const domainLabel = siteConfig?.footerDomainLabel || 'tripmanager.online';
   const customPage = pageOverrides?.[page];
+  const isHiddenInFooter = Boolean(siteConfig?.hiddenFooterPages?.includes(page));
+
+  // Inline page editor state (Admin)
+  const [editMode, setEditMode] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftSubtitle, setDraftSubtitle] = useState('');
+  const [draftBadgeText, setDraftBadgeText] = useState('');
+  const [draftBodyText, setDraftBodyText] = useState('');
+  const [draftHidden, setDraftHidden] = useState(false);
+  const [draftSupportEmail, setDraftSupportEmail] = useState(supportEmail);
+  const [draftDomainLabel, setDraftDomainLabel] = useState(domainLabel);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [resettingEdit, setResettingEdit] = useState(false);
+  const [editFeedback, setEditFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    const effective = getEffectivePageDraft(page, customPage, isHiddenInFooter);
+    setDraftTitle(effective.title);
+    setDraftSubtitle(effective.subtitle);
+    setDraftBadgeText(effective.badgeText);
+    setDraftBodyText(effective.bodyText);
+    setDraftHidden(Boolean(effective.isHidden));
+    setDraftSupportEmail(supportEmail);
+    setDraftDomainLabel(domainLabel);
+    setEditMode(false);
+    setEditFeedback(null);
+  }, [page, customPage, isHiddenInFooter, supportEmail, domainLabel]);
+
+  const handleOpenInlineEdit = () => {
+    const effective = getEffectivePageDraft(page, customPage, isHiddenInFooter);
+    setDraftTitle(effective.title);
+    setDraftSubtitle(effective.subtitle);
+    setDraftBadgeText(effective.badgeText);
+    setDraftBodyText(effective.bodyText);
+    setDraftHidden(Boolean(effective.isHidden));
+    setDraftSupportEmail(supportEmail);
+    setDraftDomainLabel(domainLabel);
+    setEditFeedback(null);
+    setEditMode(true);
+  };
+
+  const handleSaveInlinePage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSavePageContent) return;
+    setSavingEdit(true);
+    setEditFeedback(null);
+    try {
+      await onSavePageContent(
+        page,
+        {
+          id: page,
+          title: draftTitle,
+          subtitle: draftSubtitle,
+          badgeText: draftBadgeText,
+          bodyText: draftBodyText,
+          isHidden: draftHidden,
+        },
+        page === 'contact'
+          ? {
+              supportEmail: draftSupportEmail,
+              footerDomainLabel: draftDomainLabel,
+            }
+          : undefined
+      );
+      setEditMode(false);
+      setEditFeedback({ type: 'ok', text: 'Page updated and saved live.' });
+    } catch (err) {
+      setEditFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to save page changes.',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleResetInlinePage = async () => {
+    if (!onResetPageContent) return;
+    setResettingEdit(true);
+    setEditFeedback(null);
+    try {
+      await onResetPageContent(page);
+      setEditMode(false);
+      setEditFeedback({ type: 'ok', text: 'Page reset to default content.' });
+    } catch (err) {
+      setEditFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to reset page.',
+      });
+    } finally {
+      setResettingEdit(false);
+    }
+  };
+
   const customParagraphs =
     customPage && customPage.bodyText.trim().length > 0
       ? customPage.bodyText
@@ -160,7 +274,21 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
           <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">{meta.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isAdmin && onSavePageContent && (
+            <button
+              type="button"
+              onClick={() => (editMode ? setEditMode(false) : handleOpenInlineEdit())}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold rounded-xl shadow-sm active:translate-y-0.5 transition-all whitespace-nowrap shrink-0 cursor-pointer border border-b-3 ${
+                editMode
+                  ? 'bg-slate-200 text-slate-900 border-slate-300 border-b-slate-400'
+                  : 'text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 border-amber-400 border-b-amber-700 hover:brightness-105'
+              }`}
+            >
+              {editMode ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+              <span>{editMode ? 'Close Editor' : 'Edit This Page'}</span>
+            </button>
+          )}
           {isAdmin && onEditPageInAdmin && (
             <button
               type="button"
@@ -168,7 +296,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-b from-slate-700 to-slate-900 border border-slate-700 border-b-3 border-b-slate-950 rounded-xl shadow-sm hover:brightness-110 active:translate-y-0.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FileEdit className="w-4 h-4" />
-              <span>Edit Page</span>
+              <span>Admin CMS</span>
             </button>
           )}
           <button
@@ -182,6 +310,167 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
         </div>
       </div>
 
+      {editFeedback && (
+        <div
+          className={`px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+            editFeedback.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{editFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setEditFeedback(null)}
+            className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {isAdmin && editMode && onSavePageContent && (
+        <form
+          onSubmit={handleSaveInlinePage}
+          className="bg-white border-2 border-amber-400 border-b-4 border-b-amber-600 rounded-2xl p-4 sm:p-6 space-y-4 shadow-lg"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Inline Page Editor · {page.toUpperCase()}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Edit headings, paragraphs, badge/hours, and visibility directly on this page. Use{' '}
+                <code className="px-1 py-0.5 bg-slate-100 rounded text-[11px]">## Heading</code> for section titles.
+              </p>
+            </div>
+            {customPage && onResetPageContent && (
+              <button
+                type="button"
+                disabled={resettingEdit || savingEdit}
+                onClick={() => void handleResetInlinePage()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+              >
+                {resettingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                <span>Reset to Default</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Page Title</label>
+              <input
+                type="text"
+                required
+                maxLength={VALIDATION_BOUNDS.pageTitleMaxLength}
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {page === 'contact' ? 'Service Hours / Badge Line' : 'Highlight Badge / Date Line'}
+              </label>
+              <input
+                type="text"
+                maxLength={VALIDATION_BOUNDS.pageBadgeMaxLength}
+                value={draftBadgeText}
+                onChange={(e) => setDraftBadgeText(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Subtitle / Summary</label>
+            <input
+              type="text"
+              maxLength={VALIDATION_BOUNDS.pageSubtitleMaxLength}
+              value={draftSubtitle}
+              onChange={(e) => setDraftSubtitle(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+            />
+          </div>
+
+          {page === 'contact' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Official Support Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  maxLength={VALIDATION_BOUNDS.supportEmailMaxLength}
+                  value={draftSupportEmail}
+                  onChange={(e) => setDraftSupportEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Web Domain Label
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={VALIDATION_BOUNDS.footerDomainLabelMaxLength}
+                  value={draftDomainLabel}
+                  onChange={(e) => setDraftDomainLabel(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Page Content (separate blocks with a blank line)
+            </label>
+            <textarea
+              rows={8}
+              maxLength={VALIDATION_BOUNDS.pageBodyMaxLength}
+              value={draftBodyText}
+              onChange={(e) => setDraftBodyText(e.target.value)}
+              placeholder="Write sections using ## Section Title followed by paragraphs..."
+              className="w-full px-3 py-2 text-xs sm:text-sm font-sans bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 resize-y"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draftHidden}
+                onChange={(e) => setDraftHidden(e.target.checked)}
+                className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+              />
+              <span>Hide this page link from Footer</span>
+            </label>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditMode(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl shadow-sm disabled:opacity-60 cursor-pointer"
+              >
+                {savingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>{savingEdit ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
       {customParagraphs.length > 0 && (
         <article className="bg-gradient-to-b from-white to-gray-50/90 border border-gray-300 border-b-4 border-b-gray-300 rounded-2xl p-5 sm:p-8 space-y-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_12px_28px_-10px_rgba(15,23,42,0.14)]">
           {customPage?.badgeText && (
@@ -190,11 +479,25 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
             </div>
           )}
           <div className="space-y-4 text-sm text-slate-700 leading-relaxed max-w-3xl">
-            {customParagraphs.map((paragraph, idx) => (
-              <p key={idx} className="whitespace-pre-line">
-                {paragraph}
-              </p>
-            ))}
+            {customParagraphs.map((block, idx) => {
+              const lines = block.split('\n');
+              const firstLine = lines[0]?.trim() || '';
+              if (firstLine.startsWith('## ')) {
+                const heading = firstLine.replace(/^##\s+/, '');
+                const rest = lines.slice(1).join('\n').trim();
+                return (
+                  <section key={idx} className="space-y-1.5 pt-1">
+                    <h2 className="text-base font-bold text-slate-900">{heading}</h2>
+                    {rest && <p className="whitespace-pre-line">{rest}</p>}
+                  </section>
+                );
+              }
+              return (
+                <p key={idx} className="whitespace-pre-line">
+                  {block}
+                </p>
+              );
+            })}
           </div>
         </article>
       )}
@@ -318,7 +621,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                 <p className="text-xs font-medium text-slate-500">Web Domain</p>
                 <p className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
                   <Globe className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span>https://tripmanager.online</span>
+                  <span>https://{domainLabel}</span>
                 </p>
               </div>
 
@@ -328,7 +631,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
                   Kingdom of Saudi Arabia · Freight & Fleet Operations
                 </p>
                 <p className="text-xs text-slate-500">
-                  Saturday – Thursday · 08:00 AM – 08:00 PM (AST)
+                  {customPage?.badgeText?.trim() || 'Saturday – Thursday · 08:00 AM – 08:00 PM (AST)'}
                 </p>
               </div>
             </div>

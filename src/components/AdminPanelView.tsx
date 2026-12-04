@@ -47,6 +47,8 @@ import {
   SiteConfig,
   SitePageContent,
   TripRecord,
+  TripScope,
+  TripScopeFilter,
   VALIDATION_BOUNDS,
   formatSAR,
   getTodayDateString,
@@ -55,6 +57,7 @@ import {
 import {
   ALL_INFO_PAGE_KEYS,
   DEFAULT_SITE_CONFIG,
+  getEffectivePageDraft,
   normalizeSiteConfig,
   sanitizeSitePagePayload,
 } from '../utils/siteConfig';
@@ -107,6 +110,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [driverSearch, setDriverSearch] = useState('');
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | PaymentStatus>('all');
+  const [tripScopeFilter, setTripScopeFilter] = useState<TripScopeFilter>('all');
   const [dieselSearch, setDieselSearch] = useState('');
   const [dieselStatusFilter, setDieselStatusFilter] = useState<'all' | DieselStatus>('all');
 
@@ -149,6 +153,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     deliveryNo: string;
     tripFrom: string;
     tripTo: string;
+    tripScope: TripScope;
     tripAmount: string;
     amountReceived: string;
     mokhalphaDetails: string;
@@ -175,6 +180,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     odometerKm: string;
     status: DieselStatus;
     notes: string;
+    entrySource?: 'auto' | 'manual';
+    linkedTripId?: string;
   } | null>(null);
   const [savingDiesel, setSavingDiesel] = useState(false);
 
@@ -200,20 +207,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }, [initialCmsPage]);
 
   useEffect(() => {
-    const existing = pageOverrides[selectedCmsPage];
-    if (existing) {
-      setPageDraft(existing);
-    } else {
-      setPageDraft({
-        id: selectedCmsPage,
-        title: PAGE_LABELS[selectedCmsPage],
-        subtitle: '',
-        badgeText: '',
-        bodyText: '',
-        isHidden: configDraft.hiddenFooterPages.includes(selectedCmsPage),
-        updatedBy: adminUid,
-      });
-    }
+    setPageDraft(
+      getEffectivePageDraft(
+        selectedCmsPage,
+        pageOverrides[selectedCmsPage],
+        configDraft.hiddenFooterPages.includes(selectedCmsPage),
+        adminUid
+      )
+    );
   }, [selectedCmsPage, pageOverrides, adminUid, configDraft.hiddenFooterPages]);
 
   const showToast = (type: 'ok' | 'err', text: string) => {
@@ -284,6 +285,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             deliveryNo: String(data.deliveryNo ?? ''),
             tripFrom: String(data.tripFrom ?? ''),
             tripTo: String(data.tripTo ?? ''),
+            tripScope: data.tripScope === 'international' ? 'international' : 'local',
             tripAmount: Number(data.tripAmount ?? 0),
             amountReceived: Number(data.amountReceived ?? 0),
             remainingAmount: Number(data.remainingAmount ?? 0),
@@ -334,6 +336,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             odometerKm: Number(data.odometerKm ?? 0),
             status: data.status === 'settled' ? 'settled' : 'pending',
             notes: String(data.notes ?? ''),
+            entrySource:
+              data.entrySource === 'auto' || d.id.startsWith('auto_') ? 'auto' : 'manual',
+            linkedTripId: String(data.linkedTripId ?? ''),
             createdAtMs: createdTs?.toMillis?.() ?? 0,
             updatedAtMs: updatedTs?.toMillis?.() ?? 0,
           });
@@ -425,14 +430,25 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     return allTrips.filter((t) => {
       if (driverFilterUid !== 'all' && t.ownerId !== driverFilterUid) return false;
       if (tripStatusFilter !== 'all' && t.paymentStatus !== tripStatusFilter) return false;
+      const itemScope: TripScope = t.tripScope === 'international' ? 'international' : 'local';
+      if (tripScopeFilter !== 'all' && itemScope !== tripScopeFilter) return false;
       if (!q) return true;
       const driverName = driverNameMap.get(t.ownerId)?.driverName ?? '';
-      return [t.deliveryNo, t.tripFrom, t.tripTo, t.mokhalphaDetails, t.ownerId, driverName, t.date]
+      return [
+        t.deliveryNo,
+        t.tripFrom,
+        t.tripTo,
+        itemScope,
+        t.mokhalphaDetails,
+        t.ownerId,
+        driverName,
+        t.date,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
-  }, [allTrips, driverFilterUid, tripStatusFilter, tripSearch, driverNameMap]);
+  }, [allTrips, driverFilterUid, tripStatusFilter, tripScopeFilter, tripSearch, driverNameMap]);
 
   const filteredDiesel = useMemo(() => {
     const q = dieselSearch.trim().toLowerCase();
@@ -617,6 +633,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       deliveryNo: '',
       tripFrom: SAUDI_HUBS[0],
       tripTo: SAUDI_HUBS[1],
+      tripScope: tripScopeFilter === 'international' ? 'international' : 'local',
       tripAmount: '0',
       amountReceived: '0',
       mokhalphaDetails: '',
@@ -639,6 +656,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       deliveryNo: trip.deliveryNo,
       tripFrom: trip.tripFrom,
       tripTo: trip.tripTo,
+      tripScope: trip.tripScope === 'international' ? 'international' : 'local',
       tripAmount: String(trip.tripAmount),
       amountReceived: String(trip.amountReceived),
       mokhalphaDetails: trip.mokhalphaDetails,
@@ -686,6 +704,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           `DN-${Date.now().toString().slice(-5)}`,
         tripFrom: tripModalState.tripFrom.trim().slice(0, VALIDATION_BOUNDS.cityMaxLength) || 'Riyadh',
         tripTo: tripModalState.tripTo.trim().slice(0, VALIDATION_BOUNDS.cityMaxLength) || 'Jeddah',
+        tripScope: tripModalState.tripScope,
         tripAmount: total,
         amountReceived: tripModalState.paymentStatus === 'paid' ? total : received,
         remainingAmount: remaining,
@@ -786,6 +805,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       odometerKm: '0',
       status: 'pending',
       notes: '',
+      entrySource: 'manual',
+      linkedTripId: '',
     });
   };
 
@@ -805,6 +826,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       odometerKm: String(d.odometerKm),
       status: d.status,
       notes: d.notes,
+      entrySource: d.entrySource === 'auto' || d.id.startsWith('auto_') ? 'auto' : 'manual',
+      linkedTripId: d.linkedTripId || '',
     });
   };
 
@@ -855,6 +878,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         odometerKm: Math.max(0, Math.min(VALIDATION_BOUNDS.maxOdometerKm, Number(dieselModalState.odometerKm) || 0)),
         status: dieselModalState.status,
         notes: dieselModalState.notes.trim().slice(0, VALIDATION_BOUNDS.notesMaxLength),
+        entrySource: dieselModalState.entrySource || 'manual',
+        linkedTripId: (dieselModalState.linkedTripId || '').slice(0, VALIDATION_BOUNDS.idMaxLength),
       };
 
       const ref = doc(db, 'users', ownerId, 'dieselLogs', dieselId);
@@ -1391,6 +1416,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 ))}
               </select>
               <select
+                value={tripScopeFilter}
+                onChange={(e) => setTripScopeFilter(e.target.value as TripScopeFilter)}
+                className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+              >
+                <option value="all">All Routes</option>
+                <option value="local">Local (KSA)</option>
+                <option value="international">International</option>
+              </select>
+              <select
                 value={tripStatusFilter}
                 onChange={(e) => setTripStatusFilter(e.target.value as 'all' | PaymentStatus)}
                 className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl"
@@ -1450,6 +1484,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         <td className="py-3 px-3">
                           <p className="font-medium text-slate-800">
                             {trip.tripFrom} → {trip.tripTo}
+                          </p>
+                          <p
+                            className={`text-[11px] font-semibold ${
+                              trip.tripScope === 'international'
+                                ? 'text-indigo-700'
+                                : 'text-sky-700'
+                            }`}
+                          >
+                            {trip.tripScope === 'international' ? 'International' : 'Local (KSA)'}
                           </p>
                           {trip.mokhalphaAmount > 0 && (
                             <p className="text-[11px] text-rose-700">
@@ -2122,7 +2165,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                   Delivery #
@@ -2137,6 +2180,26 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
                 />
               </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Trip Type
+                </label>
+                <select
+                  value={tripModalState.tripScope}
+                  onChange={(e) =>
+                    setTripModalState((s) =>
+                      s ? { ...s, tripScope: e.target.value as TripScope } : s
+                    )
+                  }
+                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
+                >
+                  <option value="local">Local (KSA)</option>
+                  <option value="international">International</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">From</label>
                 <input

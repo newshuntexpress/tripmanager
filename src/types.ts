@@ -66,11 +66,30 @@ export const ADMIN_BOOTSTRAP_EMAIL = 'munna.yadav1977@gmail.com';
 
 export type StatusFilter = 'all' | 'paid' | 'unpaid';
 
+export type LedgerFilter = 'all' | 'paid' | 'unpaid' | 'diesel_pending' | 'diesel_settled';
+
+export type TripScope = 'local' | 'international';
+
+export type TripScopeFilter = 'all' | TripScope;
+
 export type DieselStatus = 'pending' | 'settled';
 
 export type DieselFilter = 'all' | 'pending' | 'settled';
 
 export type DieselPaymentMethod = 'company_pump' | 'cash' | 'card' | 'pocket';
+
+export type DieselEntrySource = 'auto' | 'manual';
+
+export type DieselSourceFilter = 'all' | DieselEntrySource;
+
+export interface DieselAutoSettings {
+  enabled: boolean;
+  localDefaultAmount: number;
+  localDefaultLiters: number;
+  internationalDefaultAmount: number;
+  internationalDefaultLiters: number;
+  defaultMethod: DieselPaymentMethod;
+}
 
 export interface DieselRecord {
   id: string;
@@ -88,6 +107,8 @@ export interface DieselRecord {
   odometerKm: number;
   status: DieselStatus;
   notes: string;
+  entrySource?: DieselEntrySource;
+  linkedTripId?: string;
   createdAtMs?: number;
   updatedAtMs?: number;
 }
@@ -104,6 +125,8 @@ export interface DieselFormValues {
   odometerKm: number;
   status: DieselStatus;
   notes: string;
+  entrySource?: DieselEntrySource;
+  linkedTripId?: string;
 }
 
 export interface TripRecord {
@@ -114,6 +137,7 @@ export interface TripRecord {
   deliveryNo: string;
   tripFrom: string;
   tripTo: string;
+  tripScope?: TripScope;
   tripAmount: number;
   amountReceived: number;
   remainingAmount: number;
@@ -155,6 +179,7 @@ export interface TripFormValues {
   deliveryNo: string;
   tripFrom: string;
   tripTo: string;
+  tripScope: TripScope;
   tripAmount: number;
   amountReceived: number;
   mokhalphaDetails: string;
@@ -164,6 +189,14 @@ export interface TripFormValues {
   handoverDate: string;
   notes: string;
   scanDataUrl: string | null;
+  autoSyncDiesel?: boolean;
+  dieselStation?: string;
+  dieselAmount?: number;
+  dieselReceivedAmount?: number;
+  dieselLiters?: number;
+  dieselReceivedLiters?: number;
+  dieselPaymentMethod?: DieselPaymentMethod;
+  dieselStatus?: DieselStatus;
 }
 
 // Synchronized verbatim with firebase-blueprint.json volumetric constraints
@@ -220,6 +253,21 @@ export const SAUDI_HUBS = [
   'Jazan',
   'Al Kharj',
   'Ras Tanura',
+] as const;
+
+export const INTERNATIONAL_HUBS = [
+  'Dubai (UAE)',
+  'Abu Dhabi (UAE)',
+  'Jebel Ali (UAE)',
+  'Sharjah (UAE)',
+  'Manama (Bahrain)',
+  'Doha (Qatar)',
+  'Kuwait City (Kuwait)',
+  'Muscat (Oman)',
+  'Sohar (Oman)',
+  'Amman (Jordan)',
+  'Aqaba (Jordan)',
+  'Cairo (Egypt)',
 ] as const;
 
 export function formatSAR(value: number): string {

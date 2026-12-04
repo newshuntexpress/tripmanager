@@ -92,6 +92,7 @@ export function buildDieselShareText(
   );
 
   records.slice(0, 40).forEach((r, idx) => {
+    const sourceTag = r.entrySource === 'auto' || r.id.startsWith('auto_') ? 'Auto · Trip' : 'Manual';
     const refPart = r.deliveryNo ? ` | Del#${r.deliveryNo}` : '';
     const literPart =
       r.totalLiters > 0 || r.receivedLiters > 0
@@ -99,7 +100,7 @@ export function buildDieselShareText(
         : '';
     const notesPart = r.notes ? ` | ${r.notes}` : '';
     lines.push(
-      `${idx + 1}. [${r.date}] ${r.stationOrRoute}${refPart} (${methodLabel(r.paymentMethod)}) | Total: ${formatSAR(r.totalAmount)} | Received: ${formatSAR(r.receivedAmount)} | Remaining: ${formatSAR(r.remainingAmount)}${literPart} | ${r.status === 'settled' ? 'SETTLED' : 'PENDING'}${notesPart}`
+      `${idx + 1}. [${r.date}] [${sourceTag}] ${r.stationOrRoute}${refPart} (${methodLabel(r.paymentMethod)}) | Total: ${formatSAR(r.totalAmount)} | Received: ${formatSAR(r.receivedAmount)} | Remaining: ${formatSAR(r.remainingAmount)}${literPart} | ${r.status === 'settled' ? 'SETTLED' : 'PENDING'}${notesPart}`
     );
   });
 
@@ -306,7 +307,8 @@ export async function generateDieselJpegBlob(
       ctx.fillText(truncateText(ctx, row.stationOrRoute, cols[1].w), cols[1].x, currentY + 28);
       ctx.fillStyle = '#64748B';
       ctx.font = '400 13px "Public Sans", system-ui, sans-serif';
-      const subText = `${methodLabel(row.paymentMethod)}${row.notes ? ` · ${row.notes}` : ''}`;
+      const sourceLabel = row.entrySource === 'auto' || row.id.startsWith('auto_') ? 'Auto · Trip' : 'Manual';
+      const subText = `${sourceLabel} · ${methodLabel(row.paymentMethod)}${row.notes ? ` · ${row.notes}` : ''}`;
       ctx.fillText(truncateText(ctx, subText, cols[1].w), cols[1].x, currentY + 51);
 
       const midY = currentY + 42;
@@ -535,7 +537,8 @@ export async function generateDieselPdfBlob(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.4);
       doc.setTextColor(100, 116, 139);
-      doc.text(`${methodLabel(row.paymentMethod)}${row.notes ? ` · ${row.notes}` : ''}`.slice(0, 42), colX.station, y + 8.6);
+      const sourceLabel = row.entrySource === 'auto' || row.id.startsWith('auto_') ? 'Auto' : 'Manual';
+      doc.text(`${sourceLabel} · ${methodLabel(row.paymentMethod)}${row.notes ? ` · ${row.notes}` : ''}`.slice(0, 42), colX.station, y + 8.6);
 
       const numY = y + 6.6;
       doc.setFontSize(7.2);

@@ -83,7 +83,7 @@ service cloud.firestore {
           'notes', 'hasScan', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerId', 'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo',
+          'id', 'ownerId', 'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo', 'tripScope',
           'tripAmount', 'amountReceived', 'remainingAmount',
           'mokhalphaDetails', 'mokhalphaAmount', 'paymentStatus',
           'deliveryNoteHandedOver', 'handoverDate',
@@ -96,6 +96,7 @@ service cloud.firestore {
         && data.deliveryNo is string && data.deliveryNo.size() >= 1 && data.deliveryNo.size() <= 64
         && data.tripFrom is string && data.tripFrom.size() >= 1 && data.tripFrom.size() <= 100
         && data.tripTo is string && data.tripTo.size() >= 1 && data.tripTo.size() <= 100
+        && (!('tripScope' in data) || data.tripScope in ['local', 'international'])
         && (data.tripAmount is int || data.tripAmount is float) && data.tripAmount >= 0 && data.tripAmount <= 10000000
         && (data.amountReceived is int || data.amountReceived is float) && data.amountReceived >= 0 && data.amountReceived <= 10000000
         && (data.remainingAmount is int || data.remainingAmount is float) && data.remainingAmount >= 0 && data.remainingAmount <= 10000000
@@ -136,7 +137,8 @@ service cloud.firestore {
           'id', 'ownerId', 'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
           'totalAmount', 'receivedAmount', 'remainingAmount',
           'totalLiters', 'receivedLiters', 'remainingLiters',
-          'odometerKm', 'status', 'notes', 'createdAt', 'updatedAt'
+          'odometerKm', 'status', 'notes', 'entrySource', 'linkedTripId',
+          'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == dieselId && isValidId(data.id)
         && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
@@ -153,6 +155,8 @@ service cloud.firestore {
         && (data.odometerKm is int || data.odometerKm is float) && data.odometerKm >= 0 && data.odometerKm <= 10000000
         && data.status in ['pending', 'settled']
         && data.notes is string && data.notes.size() <= 500
+        && (!('entrySource' in data) || data.entrySource in ['auto', 'manual'])
+        && (!('linkedTripId' in data) || (data.linkedTripId is string && data.linkedTripId.size() <= 128 && (data.linkedTripId.size() == 0 || isValidId(data.linkedTripId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -352,33 +356,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
-          || (
-            existing().paymentStatus == 'unpaid'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'amountReceived', 'remainingAmount', 'paymentStatus', 'updatedAt'
-            ])
-          )
-          || (
-            existing().paymentStatus == 'unpaid'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo', 'tripAmount',
-              'amountReceived', 'remainingAmount', 'mokhalphaDetails',
-              'mokhalphaAmount', 'paymentStatus', 'deliveryNoteHandedOver',
-              'handoverDate', 'notes', 'hasScan', 'updatedAt'
-            ])
-          )
-          || (
-            existing().paymentStatus == 'paid'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'paymentStatus', 'amountReceived', 'remainingAmount',
-              'deliveryNoteHandedOver', 'handoverDate', 'notes', 'hasScan', 'updatedAt'
-            ])
-          )
-          || (
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'deliveryNoteHandedOver', 'handoverDate', 'updatedAt'
-            ])
-          )
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'offLoadingDate', 'deliveryNo', 'tripFrom', 'tripTo', 'tripScope', 'tripAmount',
+            'amountReceived', 'remainingAmount', 'mokhalphaDetails',
+            'mokhalphaAmount', 'paymentStatus', 'deliveryNoteHandedOver',
+            'handoverDate', 'notes', 'hasScan', 'updatedAt'
+          ])
         );
       allow delete: if isValidId(userId) && isValidId(tripId) && (isVerifiedOwner(userId) || isAdmin());
     }
@@ -432,27 +415,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
-          || (
-            existing().status == 'pending'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'status', 'notes', 'updatedAt'
-            ])
-          )
-          || (
-            existing().status == 'pending'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
-              'totalAmount', 'receivedAmount', 'remainingAmount',
-              'totalLiters', 'receivedLiters', 'remainingLiters',
-              'odometerKm', 'status', 'notes', 'updatedAt'
-            ])
-          )
-          || (
-            existing().status == 'settled'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'receivedAmount', 'remainingAmount', 'receivedLiters', 'remainingLiters', 'notes', 'updatedAt'
-            ])
-          )
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'stationOrRoute', 'deliveryNo', 'paymentMethod',
+            'totalAmount', 'receivedAmount', 'remainingAmount',
+            'totalLiters', 'receivedLiters', 'remainingLiters',
+            'odometerKm', 'status', 'notes', 'entrySource', 'linkedTripId', 'updatedAt'
+          ])
         );
       allow delete: if isValidId(userId) && isValidId(dieselId) && (isVerifiedOwner(userId) || isAdmin());
     }

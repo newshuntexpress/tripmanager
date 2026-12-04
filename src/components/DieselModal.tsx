@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Fuel,
   Loader2,
   Plus,
   Save,
+  Sparkles,
   Unlock,
   X,
 } from 'lucide-react';
@@ -18,11 +19,14 @@ import {
   formatSAR,
   getTodayDateString,
 } from '../types';
+import { prepareRawScanImage } from '../utils/imageProcessor';
+import { getAttachmentMimeType, isPdfFile, preparePdfUpload } from '../utils/pdfRenderer';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface DieselModalProps {
   isOpen: boolean;
   editingEntry: DieselRecord | null;
+  prefillTrip?: TripRecord | null;
   trips: TripRecord[];
   onClose: () => void;
   onSave: (values: DieselFormValues, existing: DieselRecord | null) => Promise<void>;
@@ -32,6 +36,7 @@ interface DieselModalProps {
 export const DieselModal: React.FC<DieselModalProps> = ({
   isOpen,
   editingEntry,
+  prefillTrip,
   trips,
   onClose,
   onSave,
@@ -55,11 +60,19 @@ export const DieselModal: React.FC<DieselModalProps> = ({
   const [quickAddAmount, setQuickAddAmount] = useState('');
   const [quickAddLiters, setQuickAddLiters] = useState('');
 
+  // AI Fuel Receipt Scanner
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [receiptNotice, setReceiptNotice] = useState('');
+
   const [saving, setSaving] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const isLockedSettled = Boolean(editingEntry && editingEntry.status === 'settled');
+  const isSettledEntry = Boolean(editingEntry && editingEntry.status === 'settled');
+  const isAutoEntry = Boolean(
+    editingEntry && (editingEntry.entrySource === 'auto' || editingEntry.id.startsWith('auto_'))
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -75,6 +88,23 @@ export const DieselModal: React.FC<DieselModalProps> = ({
       setOdometerKm(editingEntry.odometerKm > 0 ? String(editingEntry.odometerKm) : '');
       setStatus(editingEntry.status);
       setNotes(editingEntry.notes || '');
+    } else if (prefillTrip) {
+      setDate(prefillTrip.date || getTodayDateString());
+      setStationOrRoute(
+        `${prefillTrip.tripFrom} → ${prefillTrip.tripTo}`.slice(
+          0,
+          VALIDATION_BOUNDS.stationMaxLength
+        )
+      );
+      setDeliveryNo(prefillTrip.deliveryNo || '');
+      setPaymentMethod('company_pump');
+      setTotalAmount('');
+      setReceivedAmount('0');
+      setTotalLiters('');
+      setReceivedLiters('');
+      setOdometerKm('');
+      setStatus('pending');
+      setNotes('');
     } else {
       setDate(getTodayDateString());
       setStationOrRoute('');
@@ -90,8 +120,9 @@ export const DieselModal: React.FC<DieselModalProps> = ({
     }
     setQuickAddAmount('');
     setQuickAddLiters('');
+    setReceiptNotice('');
     setFormError('');
-  }, [isOpen, editingEntry]);
+  }, [isOpen, editingEntry, prefillTrip]);
 
   if (!isOpen) return null;
 
@@ -150,6 +181,98 @@ export const DieselModal: React.FC<DieselModalProps> = ({
     setQuickAddLiters('');
   };
 
+  const handleScanFuelReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScanningReceipt(true);
+    setReceiptNotice('');
+    setFormError('');
+
+    try {
+      let dataUrl: string;
+      if (isPdfFile(file)) {
+        const pdfRes = await preparePdfUpload(file);
+        dataUrl = pdfRes.dataUrl;
+      } else {
+        const prepared = await prepareRawScanImage(file, 0, true);
+        dataUrl = prepared.dataUrl;
+      }
+
+      const response = await fetch('/api/scan/extract-diesel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType: getAttachmentMimeType(dataUrl),
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        extracted?: {
+          date?: string;
+          stationOrRoute?: string;
+          deliveryNo?: string;
+          totalAmount?: number;
+          totalLiters?: number;
+          odometerKm?: number;
+          paymentMethod?: string;
+          notes?: string;
+        };
+        error?: string;
+      };
+
+      if (!response.ok || !payload.extracted) {
+        throw new Error(payload.error || 'Could not read fuel receipt.');
+      }
+
+      const ext = payload.extracted;
+      if (ext.date && VALIDATION_BOUNDS.datePattern.test(ext.date)) {
+        setDate(ext.date);
+      }
+      if (ext.stationOrRoute && ext.stationOrRoute.trim()) {
+        setStationOrRoute(ext.stationOrRoute.trim().slice(0, VALIDATION_BOUNDS.stationMaxLength));
+      }
+      if (ext.deliveryNo && ext.deliveryNo.trim()) {
+        setDeliveryNo(ext.deliveryNo.trim().slice(0, VALIDATION_BOUNDS.deliveryNoMaxLength));
+      }
+      if (typeof ext.totalAmount === 'number' && ext.totalAmount > 0) {
+        const cleanAmt = Number(ext.totalAmount.toFixed(2));
+        setTotalAmount(String(cleanAmt));
+        if (Number(receivedAmount) >= cleanAmt) {
+          setStatus('settled');
+        } else {
+          setStatus('pending');
+        }
+      }
+      if (typeof ext.totalLiters === 'number' && ext.totalLiters > 0) {
+        setTotalLiters(String(Number(ext.totalLiters.toFixed(1))));
+      }
+      if (typeof ext.odometerKm === 'number' && ext.odometerKm > 0) {
+        setOdometerKm(String(Math.round(ext.odometerKm)));
+      }
+      if (
+        ext.paymentMethod === 'company_pump' ||
+        ext.paymentMethod === 'cash' ||
+        ext.paymentMethod === 'card' ||
+        ext.paymentMethod === 'pocket'
+      ) {
+        setPaymentMethod(ext.paymentMethod);
+      }
+      if (ext.notes && ext.notes.trim()) {
+        setNotes(ext.notes.trim().slice(0, VALIDATION_BOUNDS.notesMaxLength));
+      }
+
+      setReceiptNotice(t.dieselReceiptFilledNotice);
+    } catch (err) {
+      setReceiptNotice(
+        err instanceof Error ? err.message : 'Fuel receipt scan unavailable. Enter details manually.'
+      );
+    } finally {
+      setScanningReceipt(false);
+      e.target.value = '';
+    }
+  };
+
   const handleReopen = async () => {
     if (!editingEntry || !onReopenEntry) return;
     setReopening(true);
@@ -201,6 +324,8 @@ export const DieselModal: React.FC<DieselModalProps> = ({
           odometerKm: Number(cleanOdometer.toFixed(0)),
           status,
           notes: cleanNotes,
+          entrySource: editingEntry?.entrySource || (isAutoEntry ? 'auto' : 'manual'),
+          linkedTripId: editingEntry?.linkedTripId || prefillTrip?.id || '',
         },
         editingEntry
       );
@@ -237,7 +362,11 @@ export const DieselModal: React.FC<DieselModalProps> = ({
               <h2 className="text-base sm:text-lg font-bold truncate">
                 {editingEntry ? t.editDieselTitle : t.newDieselTitle}
               </h2>
-              <p className="text-[11px] text-amber-200/90 truncate">{t.dieselModalSubtitle}</p>
+              <p className="text-[11px] text-amber-200/90 truncate">
+                {editingEntry
+                  ? `${isAutoEntry ? t.dieselSourceAuto : t.dieselSourceManual} · ${t.dieselModalSubtitle}`
+                  : t.dieselModalSubtitle}
+              </p>
             </div>
           </div>
           <button
@@ -251,9 +380,11 @@ export const DieselModal: React.FC<DieselModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="overflow-y-auto p-4 sm:p-6 space-y-4">
-          {isLockedSettled && (
+          {isSettledEntry && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <p className="text-xs font-medium text-emerald-900">{t.dieselLockedNotice}</p>
+              <p className="text-xs font-medium text-emerald-900">
+                Marked as Settled — all fields remain editable if you need corrections.
+              </p>
               {onReopenEntry && (
                 <button
                   type="button"
@@ -268,14 +399,46 @@ export const DieselModal: React.FC<DieselModalProps> = ({
             </div>
           )}
 
+          {/* Optional AI Fuel Receipt Scanner */}
+          <div className="flex flex-col gap-1.5">
+            <input
+              ref={receiptInputRef}
+              type="file"
+              accept="image/*,application/pdf,.pdf"
+              onChange={(e) => void handleScanFuelReceipt(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={scanningReceipt}
+              onClick={() => receiptInputRef.current?.click()}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+            >
+              {scanningReceipt ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" />
+                  <span>{t.dieselScanningReceiptBtn}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{t.dieselScanReceiptBtn}</span>
+                </>
+              )}
+            </button>
+            {receiptNotice && (
+              <p className="text-[11px] font-medium text-emerald-800 px-1">{receiptNotice}</p>
+            )}
+          </div>
+
           {formError && (
             <div className="p-3 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl">
               {formError}
             </div>
           )}
 
-          {/* Quick Receive Helper when editing an open Pending entry */}
-          {editingEntry && !isLockedSettled && (
+          {/* Quick Receive Helper when editing an entry */}
+          {editingEntry && (
             <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-amber-950">{t.dieselAddPartialLabel}</span>
@@ -323,10 +486,9 @@ export const DieselModal: React.FC<DieselModalProps> = ({
               <input
                 type="date"
                 required
-                disabled={isLockedSettled}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
               />
             </div>
 
@@ -337,12 +499,11 @@ export const DieselModal: React.FC<DieselModalProps> = ({
               <input
                 type="text"
                 list="diesel-trip-ref-list"
-                disabled={isLockedSettled}
                 maxLength={VALIDATION_BOUNDS.deliveryNoMaxLength}
                 value={deliveryNo}
                 onChange={(e) => setDeliveryNo(e.target.value)}
                 placeholder={t.dieselFieldDeliveryPlaceholder}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
               />
               <datalist id="diesel-trip-ref-list">
                 {trips.slice(0, 25).map((tr) => (
@@ -362,12 +523,11 @@ export const DieselModal: React.FC<DieselModalProps> = ({
             <input
               type="text"
               required
-              disabled={isLockedSettled}
               maxLength={VALIDATION_BOUNDS.stationMaxLength}
               value={stationOrRoute}
               onChange={(e) => setStationOrRoute(e.target.value)}
               placeholder={t.dieselFieldStationPlaceholder}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
             />
           </div>
 
@@ -381,9 +541,8 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 <button
                   key={m.id}
                   type="button"
-                  disabled={isLockedSettled}
                   onClick={() => setPaymentMethod(m.id)}
-                  className={`px-2 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer truncate disabled:opacity-70 ${
+                  className={`px-2 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer truncate ${
                     paymentMethod === m.id
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -395,7 +554,7 @@ export const DieselModal: React.FC<DieselModalProps> = ({
             </div>
           </div>
 
-          {/* Core Money Hisab: Total Payable, Diesel Received (Mila), Remaining (Baaki) */}
+          {/* Core Money Hisab: Total Payable, Diesel Received, Remaining */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -407,11 +566,10 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 min="0"
                 max={VALIDATION_BOUNDS.maxCurrencyAmount}
                 required
-                disabled={isLockedSettled}
                 value={totalAmount}
                 onChange={(e) => handleTotalChange(e.target.value)}
                 placeholder="0.00"
-                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
+                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-600/25 focus:border-amber-600"
               />
             </div>
 
@@ -424,11 +582,10 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 step="0.01"
                 min="0"
                 max={VALIDATION_BOUNDS.maxCurrencyAmount}
-                disabled={isLockedSettled}
                 value={receivedAmount}
                 onChange={(e) => handleReceivedChange(e.target.value)}
                 placeholder="0.00"
-                className="w-full px-3 py-2 text-sm font-mono font-bold text-emerald-800 bg-emerald-50/50 border border-emerald-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm font-mono font-bold text-emerald-800 bg-emerald-50/50 border border-emerald-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
               />
             </div>
           </div>
@@ -456,7 +613,6 @@ export const DieselModal: React.FC<DieselModalProps> = ({
             <div className="inline-flex items-center p-1 bg-slate-200/80 rounded-xl shrink-0">
               <button
                 type="button"
-                disabled={isLockedSettled}
                 onClick={() => handleStatusToggle('pending')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                   status === 'pending'
@@ -468,7 +624,6 @@ export const DieselModal: React.FC<DieselModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isLockedSettled}
                 onClick={() => handleStatusToggle('settled')}
                 className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1 ${
                   status === 'settled'
@@ -493,11 +648,10 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 step="0.1"
                 min="0"
                 max={VALIDATION_BOUNDS.maxLiters}
-                disabled={isLockedSettled}
                 value={totalLiters}
                 onChange={(e) => setTotalLiters(e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-600/25"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600/25"
               />
             </div>
 
@@ -510,11 +664,10 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 step="0.1"
                 min="0"
                 max={VALIDATION_BOUNDS.maxLiters}
-                disabled={isLockedSettled}
                 value={receivedLiters}
                 onChange={(e) => setReceivedLiters(e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-xl disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-600/25"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600/25"
               />
             </div>
 
@@ -527,7 +680,6 @@ export const DieselModal: React.FC<DieselModalProps> = ({
                 step="1"
                 min="0"
                 max={VALIDATION_BOUNDS.maxOdometerKm}
-                disabled={isLockedSettled}
                 value={odometerKm}
                 onChange={(e) => setOdometerKm(e.target.value)}
                 placeholder="Km"

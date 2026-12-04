@@ -108,9 +108,14 @@
         },
         "tripTo": {
           "type": "string",
-          "description": "Destination city or logistics hub in Saudi Arabia.",
+          "description": "Destination city or logistics hub.",
           "minLength": 1,
           "maxLength": 100
+        },
+        "tripScope": {
+          "type": "string",
+          "description": "Trip scope classification: domestic Saudi route (local) or cross-border route (international).",
+          "enum": ["local", "international"]
         },
         "tripAmount": {
           "type": "number",
@@ -304,6 +309,16 @@
           "type": "string",
           "description": "Optional pump slip or settlement remarks.",
           "maxLength": 500
+        },
+        "entrySource": {
+          "type": "string",
+          "description": "Origin of diesel entry: auto (synced from a trip) or manual (direct driver entry).",
+          "enum": ["auto", "manual"]
+        },
+        "linkedTripId": {
+          "type": "string",
+          "description": "Linked TripRecord ID when automatically generated from a trip.",
+          "maxLength": 128
         },
         "createdAt": {
           "type": "string",

@@ -671,12 +671,13 @@ app.post('/api/scan/extract', async (req, res) => {
     }
 
     const prompt = [
-      'You are an expert logistics document analyzer and auto-categorizer for Saudi Arabia freight trucks.',
+      'You are an expert logistics document analyzer and auto-categorizer for Saudi Arabia and GCC/international freight trucks.',
       'Inspect this scanned delivery note, waybill (Bayaan / بيان نقل), freight invoice, payment receipt, or traffic violation (Mokhalpha / مخالفة) document.',
       '1. Categorize the document into documentCategory: "delivery_note", "mokhalpha_violation", "payment_receipt", or "other".',
-      '2. Extract Trip From (origin city/facility) and Trip To (destination city/facility). Normalize Saudi cities from Arabic or English into clean English names (e.g., الرياض -> Riyadh, جدة -> Jeddah, الدمام -> Dammam, الجبيل -> Jubail, ينبع -> Yanbu, الخبر -> Khobar, مكة -> Makkah, المدينة -> Madinah).',
-      '3. Extract Trip Amount (total freight charge / invoice total in SAR) into tripAmount as a number (0 if not visible). If both subtotal and VAT total are shown for a delivery note, prefer the net/total payable freight amount.',
-      '4. Extract date (Date of Loading / dispatch date in YYYY-MM-DD or ""), offLoadingDate (Date of Unloading / delivery receipt date in YYYY-MM-DD or "" if not shown separately), deliveryNo (waybill / Bayaan / invoice number), amountReceived (advance or paid SAR), mokhalphaDetails, mokhalphaAmount, and concise cargo/dispatch notes.',
+      '2. Classify tripScope as "international" if the origin or destination is outside Saudi Arabia (e.g. UAE, Dubai, Abu Dhabi, Jebel Ali, Sharjah, Bahrain, Kuwait, Qatar, Oman, Jordan, Egypt, etc.) or if the document mentions cross-border customs, GCC transit, export/import clearance, or international freight; otherwise classify as "local" for domestic Saudi Arabia routes.',
+      '3. Extract Trip From (origin city/facility) and Trip To (destination city/facility). Normalize Saudi and GCC cities from Arabic or English into clean English names (e.g., الرياض -> Riyadh, جدة -> Jeddah, الدمام -> Dammam, الجبيل -> Jubail, ينبع -> Yanbu, الخبر -> Khobar, مكة -> Makkah, المدينة -> Madinah, دبي -> Dubai (UAE), أبوظبي -> Abu Dhabi (UAE), البحرين -> Manama (Bahrain), الدوحة -> Doha (Qatar), الكويت -> Kuwait City (Kuwait), مسقط -> Muscat (Oman), عمان الأردن -> Amman (Jordan)).',
+      '4. Extract Trip Amount (total freight charge / invoice total in SAR) into tripAmount as a number (0 if not visible). If both subtotal and VAT total are shown for a delivery note, prefer the net/total payable freight amount.',
+      '5. Extract date (Date of Loading / dispatch date in YYYY-MM-DD or ""), offLoadingDate (Date of Unloading / delivery receipt date in YYYY-MM-DD or "" if not shown separately), deliveryNo (waybill / Bayaan / invoice number), amountReceived (advance or paid SAR), mokhalphaDetails, mokhalphaAmount, and concise cargo/dispatch notes.',
       'Never invent numbers, cities, dates, or delivery numbers that are not visible on the document.',
     ].join(' ');
 
@@ -704,6 +705,11 @@ app.post('/api/scan/extract', async (req, res) => {
               description:
                 'Category of scanned document: delivery_note, mokhalpha_violation, payment_receipt, or other',
             },
+            tripScope: {
+              type: Type.STRING,
+              description:
+                'Route scope: "local" for domestic Saudi Arabia routes, or "international" for cross-border / GCC / international routes',
+            },
             date: { type: Type.STRING, description: 'Date of Loading / dispatch date in YYYY-MM-DD format or empty string' },
             offLoadingDate: { type: Type.STRING, description: 'Date of Unloading / delivery receipt date in YYYY-MM-DD format or empty string' },
             deliveryNo: { type: Type.STRING, description: 'Delivery note, Bayaan, or waybill number' },
@@ -717,6 +723,7 @@ app.post('/api/scan/extract', async (req, res) => {
           },
           required: [
             'documentCategory',
+            'tripScope',
             'date',
             'offLoadingDate',
             'deliveryNo',
@@ -750,6 +757,111 @@ app.post('/api/scan/extract', async (req, res) => {
       });
       return;
     }
+    res.status(500).json({ error: rawMsg });
+  }
+});
+
+app.post('/api/scan/extract-diesel', async (req, res) => {
+  try {
+    const { imageBase64, mimeType } = req.body as {
+      imageBase64?: unknown;
+      mimeType?: unknown;
+    };
+
+    if (typeof imageBase64 !== 'string' || imageBase64.length < 32) {
+      res.status(400).json({ error: 'Valid fuel receipt image data is required.' });
+      return;
+    }
+
+    const allowedMimeTypes = new Set([
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'application/pdf',
+    ]);
+    const dataUriMatch = imageBase64.match(/^data:([a-zA-Z0-9.+\/-]+);base64,/);
+    const inferredMime = dataUriMatch?.[1];
+    const cleanMimeType =
+      typeof mimeType === 'string' && allowedMimeTypes.has(mimeType)
+        ? mimeType
+        : inferredMime && allowedMimeTypes.has(inferredMime)
+          ? inferredMime
+          : 'image/jpeg';
+
+    const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+    if (!cleanBase64 || cleanBase64.length > 8_000_000) {
+      res.status(400).json({ error: 'Receipt size exceeds allowed processing limit.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Receipt extraction service is not configured. Enter diesel details manually.',
+      });
+      return;
+    }
+
+    const prompt = [
+      'You are an expert diesel fuel receipt reader for Saudi Arabia and GCC truck fleets (Aldrees, SASCO, Naft, Enoc, ADNOC, etc.).',
+      'Inspect this fuel pump receipt, diesel voucher, or fuel invoice.',
+      'Extract: date (YYYY-MM-DD or ""), stationOrRoute (station brand & city in English), deliveryNo (invoice/slip/trip ref if any),',
+      'totalAmount (total SAR paid/billed), totalLiters (diesel liters pumped), odometerKm (odometer km if printed, else 0),',
+      'paymentMethod ("company_pump", "cash", "card", or "pocket"), and notes (pump slip no. or VAT/remarks).',
+      'Never invent numbers or names that are not visible on the receipt.',
+    ].join(' ');
+
+    const response = await generateWithRetry(ai, {
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: cleanMimeType,
+              data: cleanBase64,
+            },
+          },
+          { text: prompt },
+        ],
+      },
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            date: { type: Type.STRING, description: 'Receipt date in YYYY-MM-DD or empty string' },
+            stationOrRoute: { type: Type.STRING, description: 'Fuel station brand and city/route' },
+            deliveryNo: { type: Type.STRING, description: 'Invoice, slip, or linked trip reference' },
+            totalAmount: { type: Type.NUMBER, description: 'Total diesel amount in SAR' },
+            totalLiters: { type: Type.NUMBER, description: 'Diesel volume in liters' },
+            odometerKm: { type: Type.NUMBER, description: 'Odometer kilometers if shown, else 0' },
+            paymentMethod: {
+              type: Type.STRING,
+              description: 'company_pump, cash, card, or pocket',
+            },
+            notes: { type: Type.STRING, description: 'Receipt number or brief remarks' },
+          },
+          required: [
+            'date',
+            'stationOrRoute',
+            'deliveryNo',
+            'totalAmount',
+            'totalLiters',
+            'odometerKm',
+            'paymentMethod',
+            'notes',
+          ],
+        },
+      },
+    });
+
+    const rawText = (response.text ?? '{}').trim();
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    res.json({ extracted: parsed });
+  } catch (error) {
+    console.error('Diesel receipt extraction failed:', error);
+    const rawMsg = error instanceof Error ? error.message : 'Unable to extract fuel receipt details.';
     res.status(500).json({ error: rawMsg });
   }
 });

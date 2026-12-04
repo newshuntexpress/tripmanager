@@ -77,6 +77,9 @@ export interface TranslationStrings {
   filterAll: string;
   filterPaid: string;
   filterUnpaid: string;
+  scopeAll: string;
+  scopeLocal: string;
+  scopeInternational: string;
   noTripsYet: string;
   noMatchingRecords: string;
   emptyTripsHint: string;
@@ -86,6 +89,7 @@ export interface TranslationStrings {
   colHandover: string;
   colDeliveryNo: string;
   colRoute: string;
+  colScope: string;
   colTripAmt: string;
   colReceived: string;
   colRemaining: string;
@@ -135,6 +139,9 @@ export interface TranslationStrings {
   fieldDeliveryNo: string;
   fieldTripFrom: string;
   fieldTripTo: string;
+  fieldTripScope: string;
+  tripScopeLocalHint: string;
+  tripScopeInternationalHint: string;
   fieldTripAmount: string;
   fieldAmountReceived: string;
   fieldRemainingDept: string;
@@ -387,6 +394,49 @@ export interface TranslationStrings {
   dieselDeletedNotice: string;
   dieselNoMatchHint: string;
   dieselLitersShort: string;
+  addManualDieselBtn: string;
+  dieselAutoUpdateTitle: string;
+  dieselAutoUpdateDesc: string;
+  dieselAutoEnabledLabel: string;
+  dieselAutoLocalSar: string;
+  dieselAutoLocalLiters: string;
+  dieselAutoIntlSar: string;
+  dieselAutoIntlLiters: string;
+  dieselAutoDefaultMode: string;
+  dieselSyncTripsBtn: string;
+  dieselSyncingBtn: string;
+  dieselSourceAll: string;
+  dieselSourceAuto: string;
+  dieselSourceManual: string;
+  dieselSourceAutoTag: string;
+  dieselSourceManualTag: string;
+  dieselQuickReceiveBtn: string;
+  dieselScanReceiptBtn: string;
+  dieselScanningReceiptBtn: string;
+  dieselReceiptFilledNotice: string;
+  tripDieselSectionTitle: string;
+  tripDieselAutoHint: string;
+  tripDieselAmountLabel: string;
+  tripDieselLitersLabel: string;
+  dieselQuickCardTitle: string;
+  dieselOpenSectionBtn: string;
+
+  // Unified Trip + Diesel Ledger & Entry
+  colDieselHisab: string;
+  colCombinedStatus: string;
+  filterDieselPending: string;
+  filterDieselSettled: string;
+  dieselNotAdded: string;
+  addDieselForTripBtn: string;
+  settleDieselQuickBtn: string;
+  tripLabelShort: string;
+  dieselLabelShort: string;
+  tripDieselStationLabel: string;
+  tripDieselReceivedLabel: string;
+  tripDieselReceivedLitersLabel: string;
+  tripDieselRemainingLabel: string;
+  drawerDieselHeading: string;
+  drawerNoDieselDesc: string;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
@@ -451,6 +501,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     filterAll: 'All',
     filterPaid: 'Paid',
     filterUnpaid: 'Unpaid',
+    scopeAll: 'All Routes',
+    scopeLocal: 'Local (KSA)',
+    scopeInternational: 'International',
     noTripsYet: 'No trips logged yet',
     noMatchingRecords: 'No records match your current filter',
     emptyTripsHint:
@@ -461,6 +514,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     colHandover: 'DN Handover',
     colDeliveryNo: 'Delivery No.',
     colRoute: 'Route',
+    colScope: 'Trip Type',
     colTripAmt: 'Trip Amt',
     colReceived: 'Received',
     colRemaining: 'Remaining',
@@ -513,6 +567,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     fieldDeliveryNo: 'Delivery No. / Waybill',
     fieldTripFrom: 'Trip From (Origin)',
     fieldTripTo: 'Trip To (Destination)',
+    fieldTripScope: 'Trip Route Type',
+    tripScopeLocalHint: 'Domestic Saudi Arabia route (Riyadh, Jeddah, Dammam, etc.)',
+    tripScopeInternationalHint: 'Cross-border GCC / International route (UAE, Bahrain, Qatar, Oman, Jordan, etc.)',
     fieldTripAmount: 'Total Trip Amount (SAR)',
     fieldAmountReceived: 'Amount Received (SAR)',
     fieldRemainingDept: 'Remaining (Transport Dept.)',
@@ -764,6 +821,48 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     dieselDeletedNotice: 'Diesel entry deleted.',
     dieselNoMatchHint: 'Try clearing search or changing the Pending / Settled filter.',
     dieselLitersShort: 'L',
+    addManualDieselBtn: 'Add Manual Diesel',
+    dieselAutoUpdateTitle: 'Auto-Update Diesel Ledger',
+    dieselAutoUpdateDesc: 'Automatically creates or updates a diesel entry whenever a trip is logged or edited. Manual entries work alongside anytime.',
+    dieselAutoEnabledLabel: 'Auto-Update on Trip Save',
+    dieselAutoLocalSar: 'Local Default (SAR)',
+    dieselAutoLocalLiters: 'Local Default (L)',
+    dieselAutoIntlSar: 'Intl Default (SAR)',
+    dieselAutoIntlLiters: 'Intl Default (L)',
+    dieselAutoDefaultMode: 'Default Issue Mode',
+    dieselSyncTripsBtn: 'Sync Trips to Diesel',
+    dieselSyncingBtn: 'Syncing...',
+    dieselSourceAll: 'All Entries',
+    dieselSourceAuto: 'Auto (Trip)',
+    dieselSourceManual: 'Manual',
+    dieselSourceAutoTag: 'Auto',
+    dieselSourceManualTag: 'Manual',
+    dieselQuickReceiveBtn: '+ Receive',
+    dieselScanReceiptBtn: 'Scan Fuel Receipt (AI Auto-Fill)',
+    dieselScanningReceiptBtn: 'Reading Fuel Receipt...',
+    dieselReceiptFilledNotice: 'Fuel receipt details auto-filled. Verify SAR and liters before saving.',
+    tripDieselSectionTitle: 'Auto-Update Diesel Allowance',
+    tripDieselAutoHint: 'Automatically adds or updates a linked entry in the Diesel Ledger when this trip is saved.',
+    tripDieselAmountLabel: 'Diesel Amount (SAR)',
+    tripDieselLitersLabel: 'Diesel Liters (L)',
+    dieselQuickCardTitle: 'Diesel Ledger Balance',
+    dieselOpenSectionBtn: 'Open Diesel Section',
+
+    colDieselHisab: 'Diesel Hisab',
+    colCombinedStatus: 'Trip & Diesel Status',
+    filterDieselPending: 'Diesel Pending',
+    filterDieselSettled: 'Diesel Settled',
+    dieselNotAdded: 'Not Added',
+    addDieselForTripBtn: '+ Add Diesel',
+    settleDieselQuickBtn: 'Settle Diesel',
+    tripLabelShort: 'Trip',
+    dieselLabelShort: 'Diesel',
+    tripDieselStationLabel: 'Fuel Pump / Route',
+    tripDieselReceivedLabel: 'Diesel Received (SAR)',
+    tripDieselReceivedLitersLabel: 'Received Liters (L)',
+    tripDieselRemainingLabel: 'Diesel Balance',
+    drawerDieselHeading: 'Diesel Account & Status',
+    drawerNoDieselDesc: 'No diesel allowance logged for this trip yet.',
   },
 
   ar: {
@@ -827,6 +926,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     filterAll: 'الكل',
     filterPaid: 'مدفوع',
     filterUnpaid: 'غير مدفوع',
+    scopeAll: 'كل المسارات',
+    scopeLocal: 'محلي (السعودية)',
+    scopeInternational: 'دولي',
     noTripsYet: 'لا توجد رحلات مسجلة بعد',
     noMatchingRecords: 'لا توجد سجلات مطابقة للبحث الحالي',
     emptyTripsHint:
@@ -837,6 +939,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     colHandover: 'تسليم البوليصة',
     colDeliveryNo: 'رقم التسليم',
     colRoute: 'المسار',
+    colScope: 'نوع الرحلة',
     colTripAmt: 'مبلغ الرحلة',
     colReceived: 'المستلم',
     colRemaining: 'المتبقي',
@@ -889,6 +992,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     fieldDeliveryNo: 'رقم التسليم / البوليصة',
     fieldTripFrom: 'الرحلة من (المصدر)',
     fieldTripTo: 'الرحلة إلى (الوجهة)',
+    fieldTripScope: 'نوع مسار الرحلة',
+    tripScopeLocalHint: 'مسار داخلي داخل المملكة (الرياض، جدة، الدمام، إلخ)',
+    tripScopeInternationalHint: 'مسار دولي / خارج المملكة (الإمارات، البحرين، قطر، عُمان، الأردن، إلخ)',
     fieldTripAmount: 'إجمالي مبلغ الرحلة (ريال)',
     fieldAmountReceived: 'المبلغ المستلم (ريال)',
     fieldRemainingDept: 'المتبقي (قسم النقل)',
@@ -1139,6 +1245,48 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     dieselDeletedNotice: 'تم حذف سجل الديزل.',
     dieselNoMatchHint: 'جرّب مسح البحث أو تغيير فلتر الحالة.',
     dieselLitersShort: 'لتر',
+    addManualDieselBtn: 'إضافة ديزل يدوي',
+    dieselAutoUpdateTitle: 'التحديث التلقائي لحساب الديزل',
+    dieselAutoUpdateDesc: 'ينشئ أو يحدّث سجل ديزل تلقائياً عند تسجيل أو تعديل أي رحلة، مع إمكانية الإدخال اليدوي في أي وقت.',
+    dieselAutoEnabledLabel: 'تحديث تلقائي مع الرحلات',
+    dieselAutoLocalSar: 'افتراضي محلي (ريال)',
+    dieselAutoLocalLiters: 'افتراضي محلي (لتر)',
+    dieselAutoIntlSar: 'افتراضي دولي (ريال)',
+    dieselAutoIntlLiters: 'افتراضي دولي (لتر)',
+    dieselAutoDefaultMode: 'طريقة الصرف الافتراضية',
+    dieselSyncTripsBtn: 'مزامنة الرحلات للديزل',
+    dieselSyncingBtn: 'جاري المزامنة...',
+    dieselSourceAll: 'جميع السجلات',
+    dieselSourceAuto: 'تلقائي (رحلة)',
+    dieselSourceManual: 'يدوي',
+    dieselSourceAutoTag: 'تلقائي',
+    dieselSourceManualTag: 'يدوي',
+    dieselQuickReceiveBtn: '+ استلام',
+    dieselScanReceiptBtn: 'مسح فاتورة الديزل (تعبئة ذكية)',
+    dieselScanningReceiptBtn: 'جاري قراءة الفاتورة...',
+    dieselReceiptFilledNotice: 'تمت تعبئة بيانات فاتورة الوقود تلقائياً. يرجى التحقق قبل الحفظ.',
+    tripDieselSectionTitle: 'التحديث التلقائي لمخصص الديزل',
+    tripDieselAutoHint: 'يضيف أو يحدّث سجل ديزل مرتبط تلقائياً عند حفظ هذه الرحلة.',
+    tripDieselAmountLabel: 'مبلغ الديزل (ريال)',
+    tripDieselLitersLabel: 'كمية الديزل (لتر)',
+    dieselQuickCardTitle: 'رصيد حساب الديزل',
+    dieselOpenSectionBtn: 'فتح قسم الديزل',
+
+    colDieselHisab: 'حساب الديزل',
+    colCombinedStatus: 'حالة الرحلة والديزل',
+    filterDieselPending: 'ديزل متبقي',
+    filterDieselSettled: 'ديزل خالص',
+    dieselNotAdded: 'غير مضاف',
+    addDieselForTripBtn: '+ إضافة ديزل',
+    settleDieselQuickBtn: 'تسوية الديزل',
+    tripLabelShort: 'الرحلة',
+    dieselLabelShort: 'الديزل',
+    tripDieselStationLabel: 'محطة الوقود / المسار',
+    tripDieselReceivedLabel: 'الديزل المستلم (ر.س)',
+    tripDieselReceivedLitersLabel: 'اللترات المستلمة (لتر)',
+    tripDieselRemainingLabel: 'رصيد الديزل',
+    drawerDieselHeading: 'حساب الديزل والحالة',
+    drawerNoDieselDesc: 'لم يتم تسجيل مخصص ديزل لهذه الرحلة بعد.',
   },
 
   ur: {
@@ -1202,6 +1350,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     filterAll: 'سب',
     filterPaid: 'ادا شدہ',
     filterUnpaid: 'غیر ادا شدہ',
+    scopeAll: 'تمام روٹس',
+    scopeLocal: 'لوکل (سعودی)',
+    scopeInternational: 'انٹرنیشنل',
     noTripsYet: 'ابھی کوئی ٹرپ درج نہیں ہوا',
     noMatchingRecords: 'آپ کی تلاش کے مطابق کوئی ریکارڈ نہیں ملا',
     emptyTripsHint:
@@ -1212,6 +1363,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     colHandover: 'ڈیلیوری نوٹ ہینڈ اوور',
     colDeliveryNo: 'ڈیلیوری نمبر',
     colRoute: 'روٹ',
+    colScope: 'ٹرپ قسم',
     colTripAmt: 'ٹرپ رقم',
     colReceived: 'وصول شدہ',
     colRemaining: 'بقایا',
@@ -1264,6 +1416,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     fieldDeliveryNo: 'ڈیلیوری / بلٹی نمبر',
     fieldTripFrom: 'کہاں سے (Trip From)',
     fieldTripTo: 'کہاں تک (Trip To)',
+    fieldTripScope: 'ٹرپ روٹ کی قسم',
+    tripScopeLocalHint: 'سعودی عرب کا اندرونی روٹ (ریاض، جدہ، دمام وغیرہ)',
+    tripScopeInternationalHint: 'بین الاقوامی / خلیجی روٹ (دبئی، بحرین، قطر، عمان، اردن وغیرہ)',
     fieldTripAmount: 'کل ٹرپ رقم (SAR)',
     fieldAmountReceived: 'وصول شدہ رقم (SAR)',
     fieldRemainingDept: 'بقایا (ٹرانسپورٹ ڈیپارٹمنٹ)',
@@ -1514,6 +1669,48 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     dieselDeletedNotice: 'ڈیزل اندراج حذف ہو گیا۔',
     dieselNoMatchHint: 'تلاش صاف کریں یا فلٹر تبدیل کریں۔',
     dieselLitersShort: 'لیٹر',
+    addManualDieselBtn: 'دستی ڈیزل درج کریں',
+    dieselAutoUpdateTitle: 'ڈیزل لیجر خودکار اپ ڈیٹ',
+    dieselAutoUpdateDesc: 'ہر ٹرپ محفوظ یا تبدیل کرنے پر ڈیزل ریکارڈ خودکار اپ ڈیٹ ہوتا رہے گا، اور دستی اندراج بھی ہر وقت ممکن ہے۔',
+    dieselAutoEnabledLabel: 'ٹرپ پر خودکار ڈیزل اپ ڈیٹ',
+    dieselAutoLocalSar: 'لوکل ڈیفالٹ (SAR)',
+    dieselAutoLocalLiters: 'لوکل ڈیفالٹ (لیٹر)',
+    dieselAutoIntlSar: 'انٹرنیشنل ڈیفالٹ (SAR)',
+    dieselAutoIntlLiters: 'انٹرنیشنل ڈیفالٹ (لیٹر)',
+    dieselAutoDefaultMode: 'ڈیفالٹ ڈیزل طریقہ',
+    dieselSyncTripsBtn: 'ٹرپس سے ڈیزل سنک کریں',
+    dieselSyncingBtn: 'سنک ہو رہا ہے...',
+    dieselSourceAll: 'تمام اندراجات',
+    dieselSourceAuto: 'خودکار (ٹرپ)',
+    dieselSourceManual: 'دستی',
+    dieselSourceAutoTag: 'خودکار',
+    dieselSourceManualTag: 'دستی',
+    dieselQuickReceiveBtn: '+ وصولی',
+    dieselScanReceiptBtn: 'ڈیزل پرچی اسکین (AI آٹو فل)',
+    dieselScanningReceiptBtn: 'ڈیزل پرچی پڑھی جا رہی ہے...',
+    dieselReceiptFilledNotice: 'فیول پرچی کی تفصیل خودکار بھر دی گئی ہے۔ محفوظ کرنے سے پہلے چیک کریں۔',
+    tripDieselSectionTitle: 'خودکار ڈیزل الاؤنس اپ ڈیٹ',
+    tripDieselAutoHint: 'ٹرپ محفوظ کرنے پر ڈیزل لیجر میں خودکار اندراج شامل یا اپ ڈیٹ ہو جائے گا۔',
+    tripDieselAmountLabel: 'ڈیزل رقم (SAR)',
+    tripDieselLitersLabel: 'ڈیزل لیٹر (L)',
+    dieselQuickCardTitle: 'ڈیزل کھاتہ بیلنس',
+    dieselOpenSectionBtn: 'ڈیزل سیکشن کھولیں',
+
+    colDieselHisab: 'ڈیزل حساب',
+    colCombinedStatus: 'ٹرپ اور ڈیزل اسٹیٹس',
+    filterDieselPending: 'ڈیزل باقی',
+    filterDieselSettled: 'ڈیزل مکمل',
+    dieselNotAdded: 'شامل نہیں',
+    addDieselForTripBtn: '+ ڈیزل شامل کریں',
+    settleDieselQuickBtn: 'ڈیزل مکمل کریں',
+    tripLabelShort: 'ٹرپ',
+    dieselLabelShort: 'ڈیزل',
+    tripDieselStationLabel: 'فیول پمپ / روٹ',
+    tripDieselReceivedLabel: 'وصول شدہ ڈیزل (SAR)',
+    tripDieselReceivedLitersLabel: 'وصول شدہ لیٹر (L)',
+    tripDieselRemainingLabel: 'ڈیزل بیلنس',
+    drawerDieselHeading: 'ڈیزل اکاؤنٹ اور اسٹیٹس',
+    drawerNoDieselDesc: 'اس ٹرپ کے لیے ابھی تک ڈیزل ریکارڈ درج نہیں کیا گیا۔',
   },
 
   hi: {
@@ -1577,6 +1774,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     filterAll: 'सभी',
     filterPaid: 'भुगतान हो गया',
     filterUnpaid: 'बकाया',
+    scopeAll: 'सभी रूट',
+    scopeLocal: 'लोकल (KSA)',
+    scopeInternational: 'इंटरनेशनल',
     noTripsYet: 'अभी तक कोई ट्रिप दर्ज नहीं है',
     noMatchingRecords: 'आपके फ़िल्टर से कोई रिकॉर्ड मेल नहीं खाता',
     emptyTripsHint:
@@ -1587,6 +1787,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     colHandover: 'DN हैंडओवर',
     colDeliveryNo: 'डिलीवरी नं.',
     colRoute: 'रूट',
+    colScope: 'ट्रिप प्रकार',
     colTripAmt: 'ट्रिप राशि',
     colReceived: 'मिला',
     colRemaining: 'बकाया',
@@ -1639,6 +1840,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     fieldDeliveryNo: 'डिलीवरी / बिल्टी नंबर',
     fieldTripFrom: 'कहाँ से (Trip From)',
     fieldTripTo: 'कहाँ तक (Trip To)',
+    fieldTripScope: 'ट्रिप रूट का प्रकार',
+    tripScopeLocalHint: 'सऊदी अरब के अंदर लोकल रूट (रियाद, जेद्दा, दम्माम आदि)',
+    tripScopeInternationalHint: 'इंटरनेशनल / GCC क्रॉस-बॉर्डर रूट (दुबई, बहरीन, कतर, ओमान, जॉर्डन आदि)',
     fieldTripAmount: 'कुल ट्रिप राशि (SAR)',
     fieldAmountReceived: 'प्राप्त राशि (SAR)',
     fieldRemainingDept: 'बकाया (ट्रांसपोर्ट विभाग)',
@@ -1889,5 +2093,47 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     dieselDeletedNotice: 'डीजल एंट्री हटाई गई।',
     dieselNoMatchHint: 'खोज साफ़ करें या बाकी/पूरा फ़िल्टर बदलें।',
     dieselLitersShort: 'ली.',
+    addManualDieselBtn: 'मैनुअल डीजल जोड़ें',
+    dieselAutoUpdateTitle: 'डीजल लेजर ऑटो-अपडेट',
+    dieselAutoUpdateDesc: 'हर ट्रिप सेव या अपडेट करने पर डीजल लेजर अपने आप अपडेट होता रहेगा, और मैनुअल एंट्री भी कभी भी की जा सकती है।',
+    dieselAutoEnabledLabel: 'ट्रिप पर ऑटो-अपडेट चालू',
+    dieselAutoLocalSar: 'लोकल डिफ़ॉल्ट (SAR)',
+    dieselAutoLocalLiters: 'लोकल डिफ़ॉल्ट (ली.)',
+    dieselAutoIntlSar: 'इंटरनेशनल डिफ़ॉल्ट (SAR)',
+    dieselAutoIntlLiters: 'इंटरनेशनल डिफ़ॉल्ट (ली.)',
+    dieselAutoDefaultMode: 'डिफ़ॉल्ट माध्यम',
+    dieselSyncTripsBtn: 'ट्रिप्स से डीजल सिंक करें',
+    dieselSyncingBtn: 'सिंक हो रहा है...',
+    dieselSourceAll: 'सभी एंट्री',
+    dieselSourceAuto: 'ऑटो (ट्रिप)',
+    dieselSourceManual: 'मैनुअल',
+    dieselSourceAutoTag: 'ऑटो',
+    dieselSourceManualTag: 'मैनुअल',
+    dieselQuickReceiveBtn: '+ मिला जोड़ें',
+    dieselScanReceiptBtn: 'डीजल पर्ची स्कैन (AI ऑटो-फिल)',
+    dieselScanningReceiptBtn: 'डीजल पर्ची पढ़ी जा रही है...',
+    dieselReceiptFilledNotice: 'डीजल पर्ची की जानकारी भर दी गई है। सेव करने से पहले जांच लें।',
+    tripDieselSectionTitle: 'ऑटो-अपडेट डीजल अलाउंस',
+    tripDieselAutoHint: 'ट्रिप सेव करने पर डीजल लेजर में अपने आप एंट्री जुड़ या अपडेट हो जाएगी।',
+    tripDieselAmountLabel: 'डीजल राशि (SAR)',
+    tripDieselLitersLabel: 'डीजल लीटर (L)',
+    dieselQuickCardTitle: 'डीजल खाता बैलेंस',
+    dieselOpenSectionBtn: 'डीजल सेक्शन खोलें',
+
+    colDieselHisab: 'डीजल हिसाब',
+    colCombinedStatus: 'ट्रिप और डीजल स्टेटस',
+    filterDieselPending: 'डीजल बाकी',
+    filterDieselSettled: 'डीजल पूरा',
+    dieselNotAdded: 'दर्ज नहीं',
+    addDieselForTripBtn: '+ डीजल जोड़ें',
+    settleDieselQuickBtn: 'डीजल पूरा करें',
+    tripLabelShort: 'ट्रिप',
+    dieselLabelShort: 'डीजल',
+    tripDieselStationLabel: 'फ्यूल पंप / रूट',
+    tripDieselReceivedLabel: 'मिला डीजल (SAR)',
+    tripDieselReceivedLitersLabel: 'मिले लीटर (L)',
+    tripDieselRemainingLabel: 'डीजल बाकी बैलेंस',
+    drawerDieselHeading: 'डीजल हिसाब और स्टेटस',
+    drawerNoDieselDesc: 'इस ट्रिप के लिए अभी तक डीजल एंट्री दर्ज नहीं हुई है।',
   },
 };
