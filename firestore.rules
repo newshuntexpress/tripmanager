@@ -259,6 +259,38 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSiteVisitorStats(data) {
+      return data.keys().hasAll(['id', 'totalVisits', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'totalVisits', 'updatedAt'])
+        && data.id == 'visitors'
+        && data.totalVisits is int
+        && data.totalVisits >= 0
+        && data.totalVisits <= 1000000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActiveSession(data, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'visitorType', 'userUid', 'displayName',
+          'activeView', 'lastSeenAtMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'visitorType', 'userUid', 'displayName',
+          'activeView', 'lastSeenAtMs', 'updatedAt'
+        ])
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.visitorType in ['driver', 'guest']
+        && data.userUid is string && data.userUid.size() <= 128
+        && (
+          (data.visitorType == 'guest' && data.userUid == '')
+          || (data.visitorType == 'driver' && isSignedIn() && data.userUid == request.auth.uid)
+        )
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.activeView is string && data.activeView.size() >= 1 && data.activeView.size() <= 40
+        && data.lastSeenAtMs is int && data.lastSeenAtMs >= 0
+        && data.updatedAt is timestamp;
+    }
+
     // --- Admin & Global Website Control Rules ---
 
     // Admin registry
@@ -313,6 +345,54 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isValidPageId(pageId) && isAdmin();
+    }
+
+    // Public visitor counter (admin visits excluded, readable by everyone)
+    match /siteStats/{statsId} {
+      allow get: if statsId == 'visitors';
+      allow list: if false;
+      allow create: if statsId == 'visitors'
+        && isValidSiteVisitorStats(incoming())
+        && (
+          (!isAdmin() && incoming().totalVisits == 1)
+          || isAdmin()
+        )
+        && incoming().updatedAt == request.time;
+      allow update: if statsId == 'visitors'
+        && isValidSiteVisitorStats(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && (
+          (
+            !isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'updatedAt'])
+            && incoming().totalVisits == existing().totalVisits + 1
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Live active non-admin user sessions (readable strictly by verified Admin)
+    match /activeSessions/{sessionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(sessionId)
+        && !isAdmin()
+        && isValidActiveSession(incoming(), sessionId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && !isAdmin()
+        && isValidActiveSession(incoming(), sessionId)
+        && incoming().sessionId == existing().sessionId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'visitorType', 'userUid', 'displayName', 'activeView', 'lastSeenAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId)
+        && (isAdmin() || (isSignedIn() && resource.data.userUid == request.auth.uid));
     }
 
     // Admin-only Collection Group Read/List across all drivers

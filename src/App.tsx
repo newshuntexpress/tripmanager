@@ -5,8 +5,11 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -53,6 +56,7 @@ import {
   handleFirestoreError,
 } from './firebase';
 import {
+  ActiveSessionRecord,
   ActiveView,
   DieselAutoSettings,
   DieselFormValues,
@@ -207,6 +211,21 @@ function loadDieselAutoSettings(uid?: string | null): DieselAutoSettings {
   }
 }
 
+function getOrCreateTabSessionId(): string {
+  const fallback = sanitizeId(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const existing = window.sessionStorage.getItem('mfm_tab_session_id');
+    if (existing && VALIDATION_BOUNDS.idPattern.test(existing)) {
+      return existing;
+    }
+    window.sessionStorage.setItem('mfm_tab_session_id', fallback);
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
   const { t } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
@@ -248,6 +267,12 @@ export default function App() {
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [pageOverrides, setPageOverrides] = useState<Partial<Record<InfoPageKey, SitePageContent>>>({});
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
+  const [adminCheckDone, setAdminCheckDone] = useState(false);
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+  const [activeSessionDocs, setActiveSessionDocs] = useState<ActiveSessionRecord[]>([]);
+  const [presenceNowMs, setPresenceNowMs] = useState(() => Date.now());
+  const tabSessionIdRef = useRef<string>(getOrCreateTabSessionId());
+  const visitIncrementedRef = useRef(false);
   const [adminTargetTab, setAdminTargetTab] = useState<'overview' | 'pages' | 'settings'>('overview');
   const [adminTargetCmsPage, setAdminTargetCmsPage] = useState<InfoPageKey>('about');
   const [statusFilter, setStatusFilter] = useState<LedgerFilter>('all');
@@ -348,22 +373,217 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!authReady) {
+      setAdminCheckDone(false);
+      return;
+    }
     if (!user || !user.emailVerified) {
       setHasAdminDoc(false);
+      setAdminCheckDone(true);
       return;
+    }
+    if (isVerifiedBootstrappedEmail(effectiveEmail, user.emailVerified)) {
+      setAdminCheckDone(true);
+    } else {
+      setAdminCheckDone(false);
     }
     const adminRef = doc(db, 'admins', user.uid);
     const unsub = onSnapshot(
       adminRef,
       (snap) => {
         setHasAdminDoc(snap.exists());
+        setAdminCheckDone(true);
       },
       () => {
         setHasAdminDoc(false);
+        setAdminCheckDone(true);
       }
     );
     return () => unsub();
-  }, [user]);
+  }, [authReady, user, effectiveEmail]);
+
+  // Public Visitor Count Listener (readable by everyone for footer display)
+  useEffect(() => {
+    const statsRef = doc(db, 'siteStats', 'visitors');
+    const unsub = onSnapshot(
+      statsRef,
+      (snap) => {
+        if (snap.exists()) {
+          const val = Number(snap.data()?.totalVisits ?? 0);
+          setVisitorCount(Number.isFinite(val) && val >= 0 ? val : 0);
+        } else {
+          setVisitorCount(0);
+        }
+      },
+      () => {
+        // Ignore offline errors quietly
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Increment Visitor Count once per browser session (STRICTLY EXCLUDES ADMIN)
+  useEffect(() => {
+    if (!authReady || !adminCheckDone || isAdmin || adminRouteRequested) return;
+    if (visitIncrementedRef.current) return;
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage.getItem('mfm_visit_counted_v1') === '1') {
+        visitIncrementedRef.current = true;
+        return;
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+
+    const timer = window.setTimeout(() => {
+      if (visitIncrementedRef.current) return;
+      visitIncrementedRef.current = true;
+      try {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('mfm_visit_counted_v1', '1');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      const statsRef = doc(db, 'siteStats', 'visitors');
+      void runTransaction(db, async (tx) => {
+        const snap = await tx.get(statsRef);
+        if (snap.exists()) {
+          const prev = Math.max(0, Math.floor(Number(snap.data()?.totalVisits ?? 0) || 0));
+          tx.update(statsRef, {
+            totalVisits: prev + 1,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(statsRef, {
+            id: 'visitors',
+            totalVisits: 1,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }).catch(() => {
+        // Silently ignore if offline or rules deny
+      });
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, adminCheckDone, isAdmin, adminRouteRequested]);
+
+  // Live Active User Presence Heartbeat (non-admin drivers & guests only; admin excluded)
+  useEffect(() => {
+    if (!authReady || !adminCheckDone) return;
+    const sessionId = tabSessionIdRef.current;
+    const sessionRef = doc(db, 'activeSessions', sessionId);
+
+    if (isAdmin) {
+      // Ensure admin tab is never listed as an active user
+      void deleteDoc(sessionRef).catch(() => {});
+      return;
+    }
+
+    const currentScreen =
+      !user && !guestMode ? (publicInfoPage || 'landing') : activeView;
+    const displayLabel = (
+      user
+        ? profile.driverName || user.displayName || 'Driver'
+        : guestMode
+        ? 'Guest Driver'
+        : 'Visitor'
+    )
+      .trim()
+      .slice(0, 100) || 'Visitor';
+
+    const sendHeartbeat = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void setDoc(sessionRef, {
+        sessionId,
+        visitorType: user ? 'driver' : 'guest',
+        userUid: user ? user.uid : '',
+        displayName: displayLabel,
+        activeView: String(currentScreen).slice(0, 40),
+        lastSeenAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {
+        // Silently ignore offline/transient errors
+      });
+    };
+
+    const initialTimer = window.setTimeout(sendHeartbeat, 800);
+    const intervalId = window.setInterval(sendHeartbeat, 45000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    authReady,
+    adminCheckDone,
+    isAdmin,
+    user,
+    guestMode,
+    publicInfoPage,
+    activeView,
+    profile.driverName,
+  ]);
+
+  // Admin-Only Live Online Users Listener (never exposed to regular users or guests)
+  useEffect(() => {
+    if (!isAdmin) {
+      setActiveSessionDocs([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'activeSessions'),
+      orderBy('lastSeenAtMs', 'desc'),
+      limit(100)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: ActiveSessionRecord[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as Partial<ActiveSessionRecord>;
+          if (data?.sessionId) {
+            list.push({
+              sessionId: String(data.sessionId),
+              visitorType: data.visitorType === 'driver' ? 'driver' : 'guest',
+              userUid: String(data.userUid ?? ''),
+              displayName: String(data.displayName ?? 'Visitor'),
+              activeView: String(data.activeView ?? 'ledger'),
+              lastSeenAtMs: Number(data.lastSeenAtMs ?? 0),
+            });
+          }
+        });
+        setActiveSessionDocs(list);
+        setPresenceNowMs(Date.now());
+      },
+      () => {
+        setActiveSessionDocs([]);
+      }
+    );
+    const tickId = window.setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 15000);
+    return () => {
+      unsub();
+      window.clearInterval(tickId);
+    };
+  }, [isAdmin]);
+
+  const onlineUsers = useMemo(
+    () =>
+      isAdmin
+        ? activeSessionDocs.filter((s) => presenceNowMs - s.lastSeenAtMs <= 120000)
+        : [],
+    [isAdmin, activeSessionDocs, presenceNowMs]
+  );
 
   useEffect(() => {
     const configRef = doc(db, 'siteConfig', 'global');
@@ -760,6 +980,9 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    if (user && !isAdmin) {
+      void deleteDoc(doc(db, 'activeSessions', tabSessionIdRef.current)).catch(() => {});
+    }
     setGuestMode(false);
     setBiometricLocked(false);
     setBiometricToken(null);
@@ -2525,6 +2748,7 @@ export default function App() {
         <SiteFooter
           currentPage={publicInfoPage}
           siteConfig={siteConfig}
+          visitorCount={visitorCount}
           onNavigate={navigatePublic}
           onGoHome={() => {
             setPublicInfoPage(null);
@@ -3204,7 +3428,10 @@ export default function App() {
                 }`}
               >
                 <Shield className="w-3.5 h-3.5" />
-                Admin
+                <span>Admin</span>
+                <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-emerald-500/25 text-emerald-100 border border-emerald-400/40">
+                  {onlineUsers.length} Online
+                </span>
               </button>
             )}
           </nav>
@@ -3392,6 +3619,8 @@ export default function App() {
               adminEmail={effectiveEmail}
               siteConfig={siteConfig}
               pageOverrides={pageOverrides}
+              onlineUsers={onlineUsers}
+              totalVisitors={visitorCount}
               initialTab={adminTargetTab}
               initialCmsPage={adminTargetCmsPage}
             />
@@ -4552,6 +4781,17 @@ export default function App() {
         currentPage={activeView}
         siteConfig={siteConfig}
         isAdmin={isAdmin}
+        visitorCount={visitorCount}
+        onlineUsersCount={isAdmin ? onlineUsers.length : undefined}
+        onOpenAdminPanel={
+          isAdmin
+            ? () => {
+                setAdminTargetTab('overview');
+                setActiveView('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            : undefined
+        }
         onSaveFooterConfig={isAdmin ? handleSaveSiteConfigPartial : undefined}
         onNavigate={(page) => {
           setActiveView(page);

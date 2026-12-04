@@ -73,6 +73,21 @@ export interface SitePageContent {
   updatedBy: string;
 }
 
+export interface SiteVisitorStats {
+  id: 'visitors';
+  totalVisits: number;
+  updatedAtMs?: number;
+}
+
+export interface ActiveSessionRecord {
+  sessionId: string;
+  visitorType: 'driver' | 'guest';
+  userUid: string;
+  displayName: string;
+  activeView: string;
+  lastSeenAtMs: number;
+}
+
 export const ADMIN_BOOTSTRAP_EMAIL = 'munna.yadav1977@gmail.com';
 
 export type StatusFilter = 'all' | 'paid' | 'unpaid';

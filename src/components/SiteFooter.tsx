@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Pencil, Save, X } from 'lucide-react';
+import { Eye, Loader2, Pencil, Save, Users, X } from 'lucide-react';
 import { ActiveView, SiteConfig, VALIDATION_BOUNDS } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -9,6 +9,9 @@ interface SiteFooterProps {
   currentPage?: ActiveView | null;
   siteConfig?: SiteConfig;
   isAdmin?: boolean;
+  visitorCount?: number | null;
+  onlineUsersCount?: number;
+  onOpenAdminPanel?: () => void;
   onSaveFooterConfig?: (
     updates: Partial<Pick<SiteConfig, 'footerCopyrightPrefix' | 'footerDomainLabel' | 'hiddenFooterPages'>>
   ) => Promise<void>;
@@ -21,6 +24,9 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
   currentPage,
   siteConfig,
   isAdmin = false,
+  visitorCount = null,
+  onlineUsersCount,
+  onOpenAdminPanel,
   onSaveFooterConfig,
   onNavigate,
   onGoHome,
@@ -178,6 +184,26 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
               {domainLabel}
             </a>
           </p>
+          {typeof visitorCount === 'number' && (
+            <span
+              title="Total Website Visitors (Admins excluded)"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-b from-white to-gray-100 border border-gray-300 border-b-2 border-b-gray-300 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_4px_-1px_rgba(15,23,42,0.08)] font-semibold text-slate-700 tabular-nums whitespace-nowrap"
+            >
+              <Eye className="w-3 h-3 text-sky-700 shrink-0" />
+              <span>Visitors: {new Intl.NumberFormat('en-US').format(visitorCount)}</span>
+            </span>
+          )}
+          {isAdmin && typeof onlineUsersCount === 'number' && (
+            <button
+              type="button"
+              onClick={onOpenAdminPanel}
+              title="Live users currently using the app (Visible to Admin only)"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-300 border-b-2 border-b-emerald-500 text-emerald-900 font-bold tabular-nums whitespace-nowrap hover:bg-emerald-100 cursor-pointer shrink-0"
+            >
+              <Users className="w-3 h-3 text-emerald-700 shrink-0" />
+              <span>Online: {onlineUsersCount}</span>
+            </button>
+          )}
           {isAdmin && onSaveFooterConfig && (
             <button
               type="button"

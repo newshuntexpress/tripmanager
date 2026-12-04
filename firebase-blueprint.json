@@ -645,6 +645,74 @@
         }
       },
       "required": ["id", "title", "subtitle", "badgeText", "bodyText", "isHidden", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "SiteVisitorStats": {
+      "title": "SiteVisitorStats",
+      "description": "Global visitor counter document excluding admin visits.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stats document identifier ('visitors').",
+          "enum": ["visitors"]
+        },
+        "totalVisits": {
+          "type": "integer",
+          "description": "Cumulative non-admin visitor count.",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest visit."
+        }
+      },
+      "required": ["id", "totalVisits", "updatedAt"]
+    },
+    "ActiveSession": {
+      "title": "ActiveSession",
+      "description": "Live presence heartbeat document for active non-admin app users, readable strictly by admins.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "Unique browser tab/session ID.",
+          "maxLength": 128
+        },
+        "visitorType": {
+          "type": "string",
+          "description": "Whether the active user is a signed-in driver or guest visitor.",
+          "enum": ["driver", "guest"]
+        },
+        "userUid": {
+          "type": "string",
+          "description": "Authenticated user UID for signed-in drivers, or empty string for guests.",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Driver name or Guest Visitor label.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activeView": {
+          "type": "string",
+          "description": "Current active screen inside the app.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "lastSeenAtMs": {
+          "type": "integer",
+          "description": "Client heartbeat epoch timestamp in milliseconds.",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest heartbeat."
+        }
+      },
+      "required": ["sessionId", "visitorType", "userUid", "displayName", "activeView", "lastSeenAtMs", "updatedAt"]
     }
   },
   "firestore": {
@@ -675,6 +743,14 @@
     "/sitePages/{pageId}": {
       "schema": { "$ref": "#/entities/SitePageContent" },
       "description": "Public info page CMS overrides writable only by verified admins."
+    },
+    "/siteStats/{statsId}": {
+      "schema": { "$ref": "#/entities/SiteVisitorStats" },
+      "description": "Global non-admin visitor count document ('visitors') readable publicly and incremented by non-admin sessions."
+    },
+    "/activeSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ActiveSession" },
+      "description": "Live user presence sessions readable strictly by admins."
     }
   }
 }
