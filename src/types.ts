@@ -49,6 +49,17 @@ export interface SiteConfig {
   enablePwaInstall: boolean;
   showFooter: boolean;
   hiddenFooterPages: InfoPageKey[];
+  adsEnabled: boolean;
+  adsShowPlaceholders: boolean;
+  adsenseClientId: string;
+  adTopEnabled: boolean;
+  adSlotTopId: string;
+  adLedgerEnabled: boolean;
+  adSlotLedgerId: string;
+  adPublicEnabled: boolean;
+  adSlotPublicId: string;
+  adFooterEnabled: boolean;
+  adSlotFooterId: string;
   updatedBy: string;
 }
 
@@ -233,6 +244,10 @@ export const VALIDATION_BOUNDS = {
   pageBadgeMaxLength: 120,
   pageBodyMaxLength: 15000,
   adminEmailMaxLength: 160,
+  adsenseClientIdMaxLength: 40,
+  adSlotIdMaxLength: 30,
+  adsenseClientIdPattern: /^ca-pub-\d{10,20}$/,
+  adSlotIdPattern: /^\d{5,20}$/,
 } as const;
 
 export const SAUDI_HUBS = [

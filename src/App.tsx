@@ -91,6 +91,7 @@ import { DieselModal } from './components/DieselModal';
 import { InfoPagesView, type InfoPageKind } from './components/InfoPagesView';
 import { SiteFooter } from './components/SiteFooter';
 import { AdminPanelView } from './components/AdminPanelView';
+import { GoogleAdSlot } from './components/GoogleAdSlot';
 import { AttachmentPreview } from './components/AttachmentPreview';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -247,7 +248,7 @@ export default function App() {
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [pageOverrides, setPageOverrides] = useState<Partial<Record<InfoPageKey, SitePageContent>>>({});
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
-  const [adminTargetTab, setAdminTargetTab] = useState<'overview' | 'pages'>('overview');
+  const [adminTargetTab, setAdminTargetTab] = useState<'overview' | 'pages' | 'settings'>('overview');
   const [adminTargetCmsPage, setAdminTargetCmsPage] = useState<InfoPageKey>('about');
   const [statusFilter, setStatusFilter] = useState<LedgerFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<TripScopeFilter>('all');
@@ -2413,7 +2414,7 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex-1 flex items-center justify-center p-3 sm:p-8">
+          <main className="flex-1 flex flex-col items-center justify-center p-3 sm:p-8 gap-4 sm:gap-6">
             <div className="max-w-4xl w-full bg-white border border-slate-200 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
               <div className="md:col-span-6 relative min-h-[190px] sm:min-h-[240px] bg-slate-900">
                 {!bannerImgFailed ? (
@@ -2500,7 +2501,25 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            <div className="max-w-4xl w-full">
+              <GoogleAdSlot
+                placement="public"
+                label="Google AdSense · Welcome & Directory Space"
+                siteConfig={siteConfig}
+              />
+            </div>
           </main>
+        )}
+
+        {!siteConfig.maintenanceMode && (
+          <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 pb-4">
+            <GoogleAdSlot
+              placement="footer"
+              label="Google AdSense · Above-Footer Leaderboard"
+              siteConfig={siteConfig}
+            />
+          </div>
         )}
 
         <SiteFooter
@@ -3352,6 +3371,21 @@ export default function App() {
             ))}
           </div>
 
+          {/* Top Workspace Google AdSense Placement (hidden inside Admin Panel) */}
+          {activeView !== 'admin' && !isInfoPageKind(activeView) && (
+            <GoogleAdSlot
+              placement="top"
+              label="Google AdSense · Top Workspace Banner"
+              siteConfig={siteConfig}
+              isAdmin={isAdmin}
+              onConfigureAds={() => {
+                setAdminTargetTab('settings');
+                setActiveView('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          )}
+
           {activeView === 'admin' && isAdmin && user ? (
             <AdminPanelView
               adminUid={user.uid}
@@ -3382,6 +3416,15 @@ export default function App() {
                 setActiveView('admin');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onConfigureAds={
+                isAdmin
+                  ? () => {
+                      setAdminTargetTab('settings');
+                      setActiveView('admin');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  : undefined
+              }
               onBack={() => setActiveView('ledger')}
             />
           ) : activeView === 'diesel' ? (
@@ -3615,6 +3658,19 @@ export default function App() {
                   </div>
                 </section>
               )}
+
+              {/* Mid-Ledger Google AdSense Banner (between KPIs and Trips Table) */}
+              <GoogleAdSlot
+                placement="ledger"
+                label="Google AdSense · Trips & Diesel Ledger Banner"
+                siteConfig={siteConfig}
+                isAdmin={isAdmin}
+                onConfigureAds={() => {
+                  setAdminTargetTab('settings');
+                  setActiveView('admin');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
 
               {/* Filter & Search Toolbar */}
               <div className="flex flex-col gap-2.5 sm:gap-3">
@@ -4471,6 +4527,26 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {activeView !== 'admin' && (
+        <div
+          className={`w-full px-3 sm:px-6 pb-4 ${
+            !siteConfig.showFooter && !isAdmin ? 'mb-14 md:mb-0' : ''
+          }`}
+        >
+          <GoogleAdSlot
+            placement="footer"
+            label="Google AdSense · Above-Footer Leaderboard"
+            siteConfig={siteConfig}
+            isAdmin={isAdmin}
+            onConfigureAds={() => {
+              setAdminTargetTab('settings');
+              setActiveView('admin');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        </div>
+      )}
 
       <SiteFooter
         currentPage={activeView}

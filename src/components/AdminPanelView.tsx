@@ -21,6 +21,7 @@ import {
   Globe,
   LayoutDashboard,
   Lock,
+  Megaphone,
   Plus,
   RefreshCw,
   Save,
@@ -466,6 +467,24 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   // --- Save Global SiteConfig ---
   const saveGlobalConfig = async (nextDraft: SiteConfig) => {
+    const rawClient = nextDraft.adsenseClientId.trim();
+    if (rawClient && !VALIDATION_BOUNDS.adsenseClientIdPattern.test(rawClient)) {
+      showToast('err', 'AdSense Publisher ID must match format ca-pub-1234567890123456.');
+      return;
+    }
+    const slotPairs: Array<[string, string]> = [
+      ['Top Banner Slot ID', nextDraft.adSlotTopId.trim()],
+      ['Ledger Banner Slot ID', nextDraft.adSlotLedgerId.trim()],
+      ['Public Pages Slot ID', nextDraft.adSlotPublicId.trim()],
+      ['Footer Banner Slot ID', nextDraft.adSlotFooterId.trim()],
+    ];
+    for (const [label, val] of slotPairs) {
+      if (val && !VALIDATION_BOUNDS.adSlotIdPattern.test(val)) {
+        showToast('err', `${label} must be 5 to 20 digits only.`);
+        return;
+      }
+    }
+
     setSavingConfig(true);
     try {
       const normalized = normalizeSiteConfig({ ...nextDraft, updatedBy: adminUid });
@@ -1165,6 +1184,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     { key: 'enableBiometricLogin', label: 'FaceID / Fingerprint Login' },
                     { key: 'enablePwaInstall', label: 'Mobile App Install Button' },
                     { key: 'showFooter', label: 'Show Website Footer' },
+                    { key: 'adsEnabled', label: 'Google Ads / AdSense Slots' },
                   ] as const
                 ).map((item) => (
                   <label
@@ -2014,6 +2034,156 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </button>
             </form>
           </section>
+
+          {/* Google Ads & AdSense Management */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveGlobalConfig(configDraft);
+            }}
+            className="lg:col-span-12 bg-white border border-slate-200 border-b-4 border-b-sky-600 rounded-2xl p-5 space-y-4 shadow-[0_12px_28px_-10px_rgba(15,23,42,0.12)]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
+                  <Megaphone className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Google Ads &amp; AdSense Placements
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Connect your Google AdSense Publisher ID and control ad spaces across desktop &amp; mobile.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={savingConfig}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-b from-sky-600 to-sky-800 border-b-3 border-b-sky-950 rounded-xl hover:brightness-105 cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                {savingConfig ? 'Saving...' : 'Save Google Ads'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70">
+                <div>
+                  <span className="text-xs font-bold text-slate-900 block">Enable Google Ads</span>
+                  <span className="text-[11px] text-slate-500">Master switch for all placements</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={configDraft.adsEnabled}
+                  onChange={(e) =>
+                    setConfigDraft((p) => ({ ...p, adsEnabled: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70">
+                <div>
+                  <span className="text-xs font-bold text-slate-900 block">Show Reserved Ad Spaces</span>
+                  <span className="text-[11px] text-slate-500">Display placeholder boxes until Slot IDs are added</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={configDraft.adsShowPlaceholders}
+                  onChange={(e) =>
+                    setConfigDraft((p) => ({ ...p, adsShowPlaceholders: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0"
+                />
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  AdSense Publisher ID (ca-pub-...)
+                </label>
+                <input
+                  type="text"
+                  maxLength={VALIDATION_BOUNDS.adsenseClientIdMaxLength}
+                  value={configDraft.adsenseClientId}
+                  onChange={(e) =>
+                    setConfigDraft((p) => ({ ...p, adsenseClientId: e.target.value }))
+                  }
+                  placeholder="ca-pub-1234567890123456"
+                  className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              {(
+                [
+                  {
+                    toggleKey: 'adTopEnabled',
+                    slotKey: 'adSlotTopId',
+                    title: 'Top Workspace Banner',
+                    hint: 'Below header navigation',
+                  },
+                  {
+                    toggleKey: 'adLedgerEnabled',
+                    slotKey: 'adSlotLedgerId',
+                    title: 'Trips & Diesel Ledger Banner',
+                    hint: 'Between KPIs and table',
+                  },
+                  {
+                    toggleKey: 'adPublicEnabled',
+                    slotKey: 'adSlotPublicId',
+                    title: 'Public & Login Page Banner',
+                    hint: 'Landing & info pages',
+                  },
+                  {
+                    toggleKey: 'adFooterEnabled',
+                    slotKey: 'adSlotFooterId',
+                    title: 'Above-Footer Leaderboard',
+                    hint: 'Bottom leaderboard strip',
+                  },
+                ] as const
+              ).map((slot) => (
+                <div
+                  key={slot.slotKey}
+                  className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                >
+                  <label className="flex items-start justify-between gap-2 cursor-pointer">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-900 block truncate">
+                        {slot.title}
+                      </span>
+                      <span className="text-[11px] text-slate-500 block">{slot.hint}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(configDraft[slot.toggleKey])}
+                      onChange={(e) =>
+                        setConfigDraft((p) => ({ ...p, [slot.toggleKey]: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0 mt-0.5"
+                    />
+                  </label>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Ad Unit Slot ID (Digits)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={VALIDATION_BOUNDS.adSlotIdMaxLength}
+                      value={configDraft[slot.slotKey]}
+                      onChange={(e) =>
+                        setConfigDraft((p) => ({ ...p, [slot.slotKey]: e.target.value }))
+                      }
+                      placeholder="e.g. 9876543210"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </form>
         </div>
       )}
 

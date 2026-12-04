@@ -28,6 +28,7 @@ import {
 } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getEffectivePageDraft } from '../utils/siteConfig';
+import { GoogleAdSlot } from './GoogleAdSlot';
 
 export type InfoPageKind = InfoPageKey;
 
@@ -47,6 +48,7 @@ interface InfoPagesViewProps {
     contactUpdates?: { supportEmail: string; footerDomainLabel: string }
   ) => Promise<void>;
   onResetPageContent?: (page: InfoPageKind) => Promise<void>;
+  onConfigureAds?: () => void;
   onBack: () => void;
 }
 
@@ -62,6 +64,7 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   onEditPageInAdmin,
   onSavePageContent,
   onResetPageContent,
+  onConfigureAds,
   onBack,
 }) => {
   const { t } = useLanguage();
@@ -1220,6 +1223,16 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
             </section>
           </div>
         </div>
+      )}
+
+      {siteConfig && (
+        <GoogleAdSlot
+          placement="public"
+          label="Sponsored · Directory & Guide Banner"
+          siteConfig={siteConfig}
+          isAdmin={isAdmin}
+          onConfigureAds={onConfigureAds}
+        />
       )}
     </div>
   );

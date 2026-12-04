@@ -491,6 +491,55 @@
             "enum": ["about", "contact", "privacy", "disclaimer", "terms", "sitemap"]
           }
         },
+        "adsEnabled": {
+          "type": "boolean",
+          "description": "Master switch controlling Google AdSense placements across the app."
+        },
+        "adsShowPlaceholders": {
+          "type": "boolean",
+          "description": "Shows reserved Google Ad spaces until a live Publisher ID and Slot ID are configured."
+        },
+        "adsenseClientId": {
+          "type": "string",
+          "description": "Google AdSense Publisher ID (e.g. ca-pub-1234567890123456).",
+          "maxLength": 40
+        },
+        "adTopEnabled": {
+          "type": "boolean",
+          "description": "Enables the top workspace banner ad placement."
+        },
+        "adSlotTopId": {
+          "type": "string",
+          "description": "Numeric Google AdSense ad unit slot ID for the top placement.",
+          "maxLength": 30
+        },
+        "adLedgerEnabled": {
+          "type": "boolean",
+          "description": "Enables the mid-ledger banner ad placement between KPIs and the ledger table."
+        },
+        "adSlotLedgerId": {
+          "type": "string",
+          "description": "Numeric Google AdSense ad unit slot ID for the ledger placement.",
+          "maxLength": 30
+        },
+        "adPublicEnabled": {
+          "type": "boolean",
+          "description": "Enables Google Ad placement on the landing and public info pages."
+        },
+        "adSlotPublicId": {
+          "type": "string",
+          "description": "Numeric Google AdSense ad unit slot ID for public pages.",
+          "maxLength": 30
+        },
+        "adFooterEnabled": {
+          "type": "boolean",
+          "description": "Enables the above-footer leaderboard ad placement."
+        },
+        "adSlotFooterId": {
+          "type": "string",
+          "description": "Numeric Google AdSense ad unit slot ID for the above-footer placement.",
+          "maxLength": 30
+        },
         "updatedBy": {
           "type": "string",
           "description": "UID of admin who last updated site config.",
@@ -528,6 +577,17 @@
         "enablePwaInstall",
         "showFooter",
         "hiddenFooterPages",
+        "adsEnabled",
+        "adsShowPlaceholders",
+        "adsenseClientId",
+        "adTopEnabled",
+        "adSlotTopId",
+        "adLedgerEnabled",
+        "adSlotLedgerId",
+        "adPublicEnabled",
+        "adSlotPublicId",
+        "adFooterEnabled",
+        "adSlotFooterId",
         "updatedBy",
         "createdAt",
         "updatedAt"

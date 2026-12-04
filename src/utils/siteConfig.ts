@@ -37,8 +37,31 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   enablePwaInstall: true,
   showFooter: true,
   hiddenFooterPages: [],
+  adsEnabled: true,
+  adsShowPlaceholders: true,
+  adsenseClientId: '',
+  adTopEnabled: true,
+  adSlotTopId: '',
+  adLedgerEnabled: true,
+  adSlotLedgerId: '',
+  adPublicEnabled: true,
+  adSlotPublicId: '',
+  adFooterEnabled: true,
+  adSlotFooterId: '',
   updatedBy: 'system',
 };
+
+export function sanitizeAdsenseClientId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, VALIDATION_BOUNDS.adsenseClientIdMaxLength);
+  return VALIDATION_BOUNDS.adsenseClientIdPattern.test(trimmed) ? trimmed : '';
+}
+
+export function sanitizeAdSlotId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, VALIDATION_BOUNDS.adSlotIdMaxLength);
+  return VALIDATION_BOUNDS.adSlotIdPattern.test(trimmed) ? trimmed : '';
+}
 
 export function isVerifiedBootstrappedEmail(email: string | null | undefined, emailVerified?: boolean): boolean {
   return (
@@ -101,6 +124,17 @@ export function normalizeSiteConfig(raw: Partial<SiteConfig> | null | undefined)
     enablePwaInstall: src.enablePwaInstall ?? true,
     showFooter: src.showFooter ?? true,
     hiddenFooterPages: Array.from(new Set(hiddenPages)).slice(0, 6),
+    adsEnabled: src.adsEnabled ?? true,
+    adsShowPlaceholders: src.adsShowPlaceholders ?? true,
+    adsenseClientId: sanitizeAdsenseClientId(src.adsenseClientId),
+    adTopEnabled: src.adTopEnabled ?? true,
+    adSlotTopId: sanitizeAdSlotId(src.adSlotTopId),
+    adLedgerEnabled: src.adLedgerEnabled ?? true,
+    adSlotLedgerId: sanitizeAdSlotId(src.adSlotLedgerId),
+    adPublicEnabled: src.adPublicEnabled ?? true,
+    adSlotPublicId: sanitizeAdSlotId(src.adSlotPublicId),
+    adFooterEnabled: src.adFooterEnabled ?? true,
+    adSlotFooterId: sanitizeAdSlotId(src.adSlotFooterId),
     updatedBy:
       typeof src.updatedBy === 'string' && src.updatedBy.trim()
         ? src.updatedBy.trim().slice(0, VALIDATION_BOUNDS.idMaxLength)
