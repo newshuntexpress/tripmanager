@@ -101,6 +101,7 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BiometricAuthCard } from './components/BiometricAuthCard';
+import { PublicLandingView } from './components/PublicLandingView';
 import { useLanguage } from './i18n/LanguageContext';
 import { getAttachmentMimeType, isPdfDataUrl } from './utils/pdfRenderer';
 import {
@@ -602,6 +603,29 @@ export default function App() {
     );
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    const domain = (siteConfig.footerDomainLabel || 'tripmanager.online').trim();
+    const brand = (siteConfig.appBrand || 'My Fleet Manager').trim();
+    const subtitle = (
+      siteConfig.appSubtitle || 'Saudi Fleet, Trip & Diesel Ledger'
+    ).trim();
+    const fullTitle = `${domain} — ${brand}`;
+    document.title = fullTitle;
+
+    const setMetaContent = (selector: string, value: string) => {
+      const el = document.querySelector(selector);
+      if (el && value) {
+        el.setAttribute('content', value);
+      }
+    };
+
+    setMetaContent('meta[property="og:title"]', fullTitle);
+    setMetaContent('meta[property="og:site_name"]', `${domain} — ${brand}`);
+    setMetaContent('meta[name="twitter:title"]', fullTitle);
+    setMetaContent('meta[property="og:description"]', `${subtitle} — ${domain}`);
+    setMetaContent('meta[name="twitter:description"]', `${subtitle} — ${domain}`);
+  }, [siteConfig.appBrand, siteConfig.appSubtitle, siteConfig.footerDomainLabel]);
 
   useEffect(() => {
     const pagesQuery = isAdmin
@@ -2637,102 +2661,20 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex-1 flex flex-col items-center justify-center p-3 sm:p-8 gap-4 sm:gap-6">
-            <div className="max-w-4xl w-full bg-white border border-slate-200 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
-              <div className="md:col-span-6 relative min-h-[190px] sm:min-h-[240px] bg-slate-900">
-                {!bannerImgFailed ? (
-                  <img
-                    src="/src/assets/images/shacman_mercedes_parked_1795724128245.jpg"
-                    alt="Shacman and Mercedes-Benz heavy trucks parked side by side in Saudi Arabia"
-                    referrerPolicy="no-referrer"
-                    onError={() => setBannerImgFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-slate-900 to-emerald-950 flex items-center justify-center">
-                    <Truck className="w-12 h-12 text-emerald-400" />
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
-                <div className="absolute bottom-4 start-4 end-4 sm:bottom-5 sm:start-5 sm:end-5 text-white space-y-1">
-                  <p className="text-[11px] sm:text-xs font-mono text-emerald-300">{t.ksaTransportTag}</p>
-                  <p className="text-xs sm:text-sm text-slate-200">
-                    {t.privateCloudDesc}
-                  </p>
-                </div>
-              </div>
-
-              <div className="md:col-span-6 p-4 sm:p-7 flex flex-col justify-center space-y-4">
-                <div className="space-y-1.5">
-                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
-                    {t.signInHeading}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {t.signInDesc}
-                  </p>
-                </div>
-
-                {authError && (
-                  <div className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
-                    {authError}
-                  </div>
-                )}
-
-                {siteConfig.enableBiometricLogin && (
-                  <>
-                    <BiometricAuthCard
-                      mode="login"
-                      support={biometricSupport}
-                      enrolledPasskeys={enrolledPasskeys}
-                      busy={biometricBusy}
-                      error={biometricError}
-                      onAuthenticate={handleBiometricAuthenticate}
-                      onSetupPasskey={handleBiometricSetupFromLogin}
-                      onRemovePasskey={handleRemoveBiometricPasskey}
-                    />
-
-                    <div className="relative flex items-center py-0.5">
-                      <div className="flex-grow border-t border-slate-200" />
-                      <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                        {t.biometricOrDivider}
-                      </span>
-                      <div className="flex-grow border-t border-slate-200" />
-                    </div>
-                  </>
-                )}
-
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={handleSignInGoogle}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    {authLoading ? t.openingGoogle : t.continueGoogle}
-                  </button>
-
-                  {siteConfig.enableGuestMode && (
-                    <button
-                      type="button"
-                      onClick={handleStartGuestSession}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
-                    >
-                      {t.startGuest}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="max-w-4xl w-full">
-              <GoogleAdSlot
-                placement="public"
-                label="Google AdSense · Welcome & Directory Space"
-                siteConfig={siteConfig}
-              />
-            </div>
-          </main>
+          <PublicLandingView
+            siteConfig={siteConfig}
+            authLoading={authLoading}
+            authError={authError}
+            biometricSupport={biometricSupport}
+            enrolledPasskeys={enrolledPasskeys}
+            biometricBusy={biometricBusy}
+            biometricError={biometricError}
+            onSignInGoogle={handleSignInGoogle}
+            onStartGuestSession={handleStartGuestSession}
+            onBiometricAuthenticate={handleBiometricAuthenticate}
+            onBiometricSetupFromLogin={handleBiometricSetupFromLogin}
+            onRemoveBiometricPasskey={handleRemoveBiometricPasskey}
+          />
         )}
 
         {!siteConfig.maintenanceMode && (
