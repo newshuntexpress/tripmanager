@@ -866,6 +866,19 @@ app.post('/api/scan/extract-diesel', async (req, res) => {
   }
 });
 
+function rewriteMetaOriginForRequest(html: string, req: express.Request): string {
+  const fwdHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const hostHeader = fwdHost || req.get('host')?.trim() || '';
+  const hostname = hostHeader.split(':')[0].toLowerCase();
+  if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1') {
+    return html;
+  }
+  const protoHeader = req.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const safeProto = protoHeader === 'http' || protoHeader === 'https' ? protoHeader : 'https';
+  const requestOrigin = `${safeProto}://${hostHeader}`;
+  return html.replace(/https:\/\/tripmanager\.online/g, requestOrigin);
+}
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -969,14 +982,43 @@ export class ErrorOverlay extends BaseHTMLElement {}
       },
       appType: 'spa',
     });
+
+    app.get(
+      [
+        '/',
+        '/about',
+        '/about-us',
+        '/contact',
+        '/contact-us',
+        '/privacy',
+        '/privacy-policy',
+        '/disclaimer',
+        '/terms',
+        '/terms-and-conditions',
+        '/sitemap',
+      ],
+      async (req, res, next) => {
+        try {
+          const templatePath = path.resolve(__dirname, 'index.html');
+          const rawTemplate = fs.readFileSync(templatePath, 'utf-8');
+          const rewritten = rewriteMetaOriginForRequest(rawTemplate, req);
+          const transformed = await vite.transformIndexHtml(req.originalUrl, rewritten);
+          res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+        } catch (err) {
+          next(err);
+        }
+      }
+    );
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*all', (_req, res) => {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*all', (req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
+        const rawHtml = fs.readFileSync(indexFile, 'utf-8');
+        res.status(200).type('text/html').send(rewriteMetaOriginForRequest(rawHtml, req));
       } else {
         res.status(404).send('Application build not found.');
       }

@@ -102,6 +102,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BiometricAuthCard } from './components/BiometricAuthCard';
 import { PublicLandingView } from './components/PublicLandingView';
+import { ShareWebsiteModal } from './components/ShareWebsiteModal';
 import { useLanguage } from './i18n/LanguageContext';
 import { getAttachmentMimeType, isPdfDataUrl } from './utils/pdfRenderer';
 import {
@@ -308,6 +309,7 @@ export default function App() {
   const [loadingSelectedScan, setLoadingSelectedScan] = useState(false);
 
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [quickExportMessage, setQuickExportMessage] = useState('');
   const [syncMessage, setSyncMessage] = useState('');
   const [selectedTripIds, setSelectedTripIds] = useState<Set<string>>(new Set());
@@ -2618,6 +2620,16 @@ export default function App() {
               {siteConfig.enablePwaInstall && <PWAInstallButton variant="header" />}
               <button
                 type="button"
+                onClick={() => setShareModalOpen(true)}
+                title={`Share ${siteConfig.footerDomainLabel || 'tripmanager.online'}`}
+                aria-label={`Share ${siteConfig.footerDomainLabel || 'tripmanager.online'}`}
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors shrink-0 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span className="hidden sm:inline">{t.share}</span>
+              </button>
+              <button
+                type="button"
                 disabled={authLoading}
                 onClick={handleSignInGoogle}
                 className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors min-w-0 max-w-[165px] sm:max-w-none cursor-pointer"
@@ -2677,6 +2689,7 @@ export default function App() {
             biometricError={biometricError}
             onSignInGoogle={handleSignInGoogle}
             onStartGuestSession={handleStartGuestSession}
+            onOpenShareModal={() => setShareModalOpen(true)}
             onBiometricAuthenticate={handleBiometricAuthenticate}
             onBiometricSetupFromLogin={handleBiometricSetupFromLogin}
             onRemoveBiometricPasskey={handleRemoveBiometricPasskey}
@@ -2698,10 +2711,17 @@ export default function App() {
           siteConfig={siteConfig}
           visitorCount={visitorCount}
           onNavigate={navigatePublic}
+          onShareWebsite={() => setShareModalOpen(true)}
           onGoHome={() => {
             setPublicInfoPage(null);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+        />
+
+        <ShareWebsiteModal
+          open={shareModalOpen}
+          siteConfig={siteConfig}
+          onClose={() => setShareModalOpen(false)}
         />
       </div>
     );
@@ -4745,6 +4765,7 @@ export default function App() {
           setActiveView(page);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onShareWebsite={() => setShareModalOpen(true)}
         onGoHome={() => {
           setActiveView('ledger');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4816,6 +4837,12 @@ export default function App() {
         }}
         onSave={handleSaveDiesel}
         onReopenEntry={handleReopenDiesel}
+      />
+
+      <ShareWebsiteModal
+        open={shareModalOpen}
+        siteConfig={siteConfig}
+        onClose={() => setShareModalOpen(false)}
       />
 
       {/* Native Mobile App Bottom Navigation Tab Bar */}

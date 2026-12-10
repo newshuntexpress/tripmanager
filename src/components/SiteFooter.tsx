@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Loader2, Pencil, Save, Users, X } from 'lucide-react';
+import { Eye, Loader2, Pencil, Save, Share2, Users, X } from 'lucide-react';
 import { ActiveView, SiteConfig, VALIDATION_BOUNDS } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -17,6 +17,7 @@ interface SiteFooterProps {
   ) => Promise<void>;
   onNavigate: (page: InfoPageKind) => void;
   onGoHome?: () => void;
+  onShareWebsite?: () => void;
   className?: string;
 }
 
@@ -30,6 +31,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
   onSaveFooterConfig,
   onNavigate,
   onGoHome,
+  onShareWebsite,
   className = '',
 }) => {
   const { t } = useLanguage();
@@ -202,6 +204,17 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
             >
               <Users className="w-3 h-3 text-emerald-700 shrink-0" />
               <span>Online: {onlineUsersCount}</span>
+            </button>
+          )}
+          {onShareWebsite && (
+            <button
+              type="button"
+              onClick={onShareWebsite}
+              title={`Share ${domainLabel}`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition-all cursor-pointer border border-b-2 bg-gradient-to-b from-white via-gray-50 to-gray-200 text-slate-700 border-gray-300 border-b-gray-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_4px_-1px_rgba(15,23,42,0.1)] hover:bg-gradient-to-b hover:from-red-500 hover:via-red-600 hover:to-red-700 hover:text-white hover:border-red-700 hover:border-b-red-900 hover:-translate-y-0.5 active:translate-y-0.5 shrink-0"
+            >
+              <Share2 className="w-3 h-3 shrink-0" />
+              <span>{t.share}</span>
             </button>
           )}
           {isAdmin && onSaveFooterConfig && (

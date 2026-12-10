@@ -28,6 +28,7 @@ interface PublicLandingViewProps {
   biometricError: string;
   onSignInGoogle: () => void;
   onStartGuestSession: () => void;
+  onOpenShareModal?: () => void;
   onBiometricAuthenticate: (credentialIds?: string[]) => Promise<void>;
   onBiometricSetupFromLogin: (driverName: string) => Promise<void>;
   onRemoveBiometricPasskey: (credentialId: string) => Promise<void>;
@@ -43,6 +44,7 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
   biometricError,
   onSignInGoogle,
   onStartGuestSession,
+  onOpenShareModal,
   onBiometricAuthenticate,
   onBiometricSetupFromLogin,
   onRemoveBiometricPasskey,
@@ -57,6 +59,10 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
   const brandSubtitle = (siteConfig.appSubtitle || t.appSubtitle).trim();
 
   const handleShareWebsite = async () => {
+    if (onOpenShareModal) {
+      onOpenShareModal();
+      return;
+    }
     const shareTitle = `${domainLabel} — ${brandTitle}`;
     const shareText = `${brandSubtitle}. ${t.privateCloudDesc}`;
     const shareUrl =
