@@ -2600,9 +2600,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPublicInfoPage(null)}
-              className="text-base sm:text-lg font-bold tracking-tight text-slate-900 font-display truncate min-w-0 cursor-pointer text-start"
+              className="inline-flex items-center gap-2 text-base sm:text-lg font-bold tracking-tight text-slate-900 font-display truncate min-w-0 cursor-pointer text-start"
             >
-              {siteConfig.appBrand || t.appBrand}
+              <img
+                src="/src/assets/images/tripmanager_square_thumb_1796923481528.jpg"
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+              <span className="truncate">{siteConfig.appBrand || t.appBrand}</span>
             </button>
             <span className="text-xs text-slate-500 hidden lg:inline whitespace-nowrap">
               {siteConfig.appSubtitle || t.appSubtitle}

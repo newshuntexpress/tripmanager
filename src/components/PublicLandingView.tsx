@@ -15,6 +15,7 @@ import { GoogleAdSlot } from './GoogleAdSlot';
 import type { BiometricPasskeyRecord, BiometricSupportInfo } from '../utils/webauthn';
 
 const HERO_IMAGE_SRC = '/src/assets/images/tripmanager_og_hero_1796922192931.jpg';
+const THUMBNAIL_IMAGE_SRC = '/src/assets/images/tripmanager_square_thumb_1796923481528.jpg';
 const CANONICAL_SHARE_URL = 'https://tripmanager.online/';
 
 interface PublicLandingViewProps {
@@ -48,6 +49,7 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [thumbImgFailed, setThumbImgFailed] = useState(false);
   const [shareState, setShareState] = useState<'idle' | 'copied'>('idle');
 
   const domainLabel = (siteConfig.footerDomainLabel || 'tripmanager.online').trim();
@@ -185,10 +187,27 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
 
           {/* Right: Driver Sign-In & Biometric Access Card */}
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 flex flex-col justify-center space-y-4 shadow-sm">
-            <div className="space-y-1.5">
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug font-display text-balance">
-                {t.signInHeading}
-              </h2>
+            <div className="space-y-2">
+              <div className="flex items-start gap-3">
+                <div className="w-12 h-12 rounded-xl overflow-hidden border border-emerald-200 bg-slate-900 shrink-0 shadow-sm flex items-center justify-center">
+                  {!thumbImgFailed ? (
+                    <img
+                      src={THUMBNAIL_IMAGE_SRC}
+                      alt={`${domainLabel} fleet thumbnail`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setThumbImgFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Truck className="w-5 h-5 text-emerald-400" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug font-display text-balance">
+                    {t.signInHeading}
+                  </h2>
+                </div>
+              </div>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {t.signInDesc}
               </p>
